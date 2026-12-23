@@ -5,7 +5,6 @@ using Contracts.Constants;
 using Core.Abstractions;
 using Core.Engine;
 using Core.Policies;
-using Core.Persistence;
 using Harness.Bridge;
 using Harness.Configuration;
 using Harness.Server;
@@ -33,7 +32,6 @@ public static class HostServiceCollectionExtensions
         services.AddSingleton<JsonSessionRepository>();
         services.AddSingleton<ISessionRepository>(provider =>
             new SqliteSessionRepository(provider.GetRequiredService<JsonSessionRepository>()));
-        services.AddSingleton(new PersistenceSettings { Directory = configuration.Sessions.Directory });
         services.AddSingleton<IMigrationRunner, MigrationRunner>();
         return services;
     }

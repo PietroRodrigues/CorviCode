@@ -2,7 +2,7 @@
 using Contracts.Models;
 using Core.Abstractions;
 
-namespace Core.Persistence;
+namespace Infrastructure.Persistence;
 
 /// <summary>
 /// Reserva o ponto de entrada da persistência SQLite sem alterar o fluxo funcional existente.

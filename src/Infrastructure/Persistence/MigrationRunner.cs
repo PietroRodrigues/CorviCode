@@ -2,23 +2,29 @@
 using System.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Contracts.Constants;
 using Core.Abstractions;
+using Infrastructure.Options;
 
-namespace Core.Persistence;
+namespace Infrastructure.Persistence;
 
 /// <summary>
 /// Executa migrações SQLite idempotentes usando tabela schema_migrations.
 /// </summary>
 public sealed class MigrationRunner(
-    IOptions<PersistenceSettings> settings,
+    SessionSettings settings,
     ILogger<MigrationRunner> logger) : IMigrationRunner
 {
-    private readonly string _dbPath = Path.Combine(settings.Value.Directory, "sessions.db");
+    private readonly string _dbPath = Path.Combine(settings.Directory, "sessions.db");
 
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
+        var directory = Path.GetDirectoryName(_dbPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
         await using var connection = new SqliteConnection($"Data Source={_dbPath}");
         await connection.OpenAsync(cancellationToken);
 
@@ -179,11 +185,6 @@ public sealed class MigrationRunner(
         """;
 }
 
-/// <summary>Interface para o executor de migrações.</summary>
-public interface IMigrationRunner
-{
-    Task RunAsync(CancellationToken cancellationToken = default);
-}
 
 
 

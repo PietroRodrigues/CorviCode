@@ -224,6 +224,12 @@ Cada sessão tem seu próprio diretório em `.picode/sessions/<id>/`:
 
 O transcript é tolerante a linha final corrompida (ex.: crash durante escrita). O contexto derivado é calculado a partir do transcript + metadados na inicialização.
 
+O banco SQLite também é criado em `<diretório>/sessions.db`, com migrações versionadas
+e validação de schema. Nesta fase de transição, JSONL/JSON continuam sendo a fonte
+canônica das sessões; o SQLite não substitui nem remove esses arquivos. Isso permite
+migrar índices e consultas gradualmente sem perder histórico legível ou alterar o
+contrato NDJSON.
+
 ## Controles
 
 | Tecla | Ação |

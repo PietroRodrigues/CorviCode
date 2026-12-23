@@ -38,6 +38,8 @@ const required = [
   "src/Infrastructure/Persistence/JsonSessionRepository.cs",
   "src/Infrastructure/Persistence/SessionPaths.cs",
   "src/Infrastructure/Persistence/TranscriptStore.cs",
+  "src/Infrastructure/Persistence/SqliteSessionRepository.cs",
+  "src/Infrastructure/Persistence/MigrationRunner.cs",
   "src/PiCode.csproj",
   "src/Program.cs",
   "src/appsettings.json",

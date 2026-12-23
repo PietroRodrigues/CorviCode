@@ -32,6 +32,8 @@ public class StructureTests
             "src/Infrastructure/Llm/OllamaProvider.cs",
             "src/Infrastructure/Persistence/SessionPaths.cs",
             "src/Infrastructure/Persistence/TranscriptStore.cs",
+            "src/Infrastructure/Persistence/SqliteSessionRepository.cs",
+            "src/Infrastructure/Persistence/MigrationRunner.cs",
             "src/Tui/src/index.ts",
             "src/Tui/src/protocol/schema.ts",
             "src/Tui/src/protocol/topology.ts",
