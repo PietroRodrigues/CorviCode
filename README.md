@@ -2,13 +2,13 @@
 
 [![CI](https://github.com/PietroRodrigues/CorviCode/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PietroRodrigues/CorviCode/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/github/v/release/PietroRodrigues/CorviCode?color=3FB950&label=Última%20versão)](https://github.com/PietroRodrigues/CorviCode/releases/latest)
 
-**Status: em desenvolvimento ativo.** O núcleo de execução, a comunicação entre TUI e backend, as ferramentas locais, a persistência de sessões e a pipeline de validação estão implementados. Recursos e contratos ainda podem evoluir; este README e o [contrato NDJSON v1](docs/protocol-v1.md) descrevem o comportamento documentado no repositório.
+**Status: em desenvolvimento ativo.** O núcleo de execução, a comunicação entre TUI e backend, as ferramentas locais, a persistência de sessões e a pipeline de validação estão implementados. Recursos e contratos ainda podem evoluir; este README, `Contracts` e `src/Tui/src/protocol/schema.ts` descrevem o comportamento e o contrato NDJSON v1 implementados no repositório.
 
 O CorviCode é um *harness* — ambiente de execução controlado — para um assistente de IA no terminal. Ele separa a interface do agente:
 
 - a **TUI** (Bun + OpenTUI) cuida do terminal, da digitação e da renderização;
 - o **backend** (`CorviCode`, .NET) executa o agente, as ferramentas e a persistência;
-- os dois conversam apenas por **[NDJSON v1](docs/protocol-v1.md)**, um JSON por linha.
+- os dois conversam apenas por **NDJSON v1**, um JSON por linha (contrato em `Contracts` e espelho em `src/Tui/src/protocol/schema.ts`).
 
 Hoje o único provider implementado é o **Ollama local**. A arquitetura foi preparada para receber outros providers, inclusive remotos com chave de API, mas isso ainda é evolução planejada — não é comportamento atual. Não há telemetria externa: diagnósticos e eventos ficam em arquivos locais em `artifacts/debug/`.
 
@@ -55,7 +55,7 @@ Tui ──NDJSON──> CorviCode ──> Infrastructure ──> Core ──> Co
 | `Core` | Orçamento de contexto, orquestrador e políticas. Não conhece HTTP, disco, host ou terminal. |
 | `Contracts` | Envelope, comandos, eventos, snapshot, metadados e constantes compartilhadas. É o único vocabulário comum. |
 
-A fronteira entre TUI e backend é o protocolo. Para mudar mensagens, é preciso atualizar `Contracts`, o cliente em `Tui` e a documentação em `docs/protocol-v1.md` juntos.
+A fronteira entre TUI e backend é o protocolo. Para mudar mensagens, é preciso atualizar `Contracts` e o espelho/transporte em `src/Tui/src/protocol/` juntos.
 
 ### Decisões técnicas e trade-offs
 
@@ -90,7 +90,7 @@ O desenvolvimento é incremental e orientado por requisitos e critérios de acei
 - **guardrails** impedem deriva da arquitetura: `tests/Bridge.Tests/StructureTests.cs` no backend e `src/Tui/scripts/check-architecture.ts` na TUI;
 - a CI reproduz a validação local: build .NET, testes .NET, checagem de arquitetura da TUI, typecheck, testes e build da TUI.
 
-Fluxo recomendado para quem entra no projeto: escolher um item do backlog → entender a camada afetada → implementar com teste → rodar os comandos de [Verificação](#verificação) → atualizar o status do item → commit.
+Fluxo recomendado para quem entra no projeto: escolher um item do backlog local → entender a camada afetada → implementar com teste → rodar os comandos de [Verificação](#verificação) → atualizar o status do item → commit.
 
 ## Estrutura
 
@@ -98,7 +98,6 @@ Fluxo recomendado para quem entra no projeto: escolher um item do backlog → en
 CorviCode/
 ├── .github/workflows/ci.yml     build, testes e guardrails
 ├── .vscode/                     configurações de debug e tasks
-├── docs/protocol-v1.md          contrato NDJSON entre TUI e backend
 ├── src/
 │   ├── Contracts/            envelope, comandos, eventos, snapshot, metadados e constantes
 │   ├── Core/                 abstrações, orquestrador, budget e políticas
@@ -125,11 +124,11 @@ CorviCode/
 └── README.md
 ```
 
-`.corvicode/` (snapshots/transcripts), `artifacts/` (binários e logs), `node_modules/` e `BACKLOG.md` na raiz (rascunho local) são ignorados pelo Git. O backlog não está publicado no estado atual do repositório; o contrato técnico ativo está documentado em `docs/protocol-v1.md`.
+`.corvicode/` (snapshots/transcripts), `artifacts/` (binários e logs), `node_modules/`, `BACKLOG.md` na raiz e os rascunhos em `docs/` (`ARCHITECTURE_PLAN.md`, `protocol-v1.md`, `BACKLOG.md`) são ignorados pelo Git. O contrato técnico ativo tem como fonte de verdade `Contracts` e o espelho TypeScript em `src/Tui/src/protocol/schema.ts`.
 
 ## Versões publicadas e executável
 
-A versão portátil mais recente para Windows está disponível na [página de releases](https://github.com/PietroRodrigues/CorviCode/releases/latest). O pacote contém o backend e os arquivos necessários para iniciar a aplicação; o Ollama e o modelo de linguagem continuam sendo dependências externas.
+O instalador mais recente para Windows (`CorviCode-setup-<versão>-win-x64.exe`) está disponível na [página de releases](https://github.com/PietroRodrigues/CorviCode/releases/latest). O instalador contém o backend e os arquivos necessários para iniciar a aplicação; o Ollama e o modelo de linguagem continuam sendo dependências externas.
 
 ### Instalação como CLI global (Windows)
 

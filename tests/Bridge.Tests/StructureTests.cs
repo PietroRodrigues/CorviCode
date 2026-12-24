@@ -13,7 +13,6 @@ public class StructureTests
         string[] paths =
         [
             "CorviCode.slnx",
-            "docs/protocol-v1.md",
             ".env.example",
             "src/CorviCode.csproj",
             "src/Program.cs",

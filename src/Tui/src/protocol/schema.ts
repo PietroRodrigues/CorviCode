@@ -1,4 +1,4 @@
-// Espelho TypeScript do contrato definido em docs/protocol-v1.md.
+// Espelho TypeScript do contrato definido em Contracts (rascunho local: docs/protocol-v1.md).
 // Cada linha NDJSON é um envelope com v/id/correlationId/timestamp/type/payload.
 
 export const PROTOCOL_VERSION = 1

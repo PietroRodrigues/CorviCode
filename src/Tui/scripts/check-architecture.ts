@@ -7,7 +7,6 @@ const root = join(import.meta.dir, "..", "..", "..")
 
 const required = [
   "CorviCode.slnx",
-  "docs/protocol-v1.md",
   ".env.example",
   ".gitattributes",
   "src/Contracts/Constants/Constants.cs",

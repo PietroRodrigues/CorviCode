@@ -95,6 +95,8 @@ id_rsa*
 # ============================================================
 .corvicode/
 BACKLOG.md
+docs/ARCHITECTURE_PLAN.md
+docs/protocol-v1.md
 docs/BACKLOG.md
 
 # Banco SQLite legado que comandos antigos ainda podem criar na raiz
