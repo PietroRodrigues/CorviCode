@@ -6,12 +6,71 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versão explícita da release (X.Y.Z); vazia = calculada via bump'
+        required: false
+        type: string
+      bump:
+        description: 'Incremento aplicado à última tag v* quando version não é informada'
+        required: false
+        default: patch
+        type: choice
+        options: [patch, minor, major]
+      merge_branch:
+        description: 'Branch a mesclar em main (fast-forward) antes da release; vazia = sem merge'
+        required: false
+        type: string
+      create_tag:
+        description: 'Criar/envia tag v<versão> e publicar o GitHub Release'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
+  merge-to-main:
+    if: github.event_name == 'workflow_dispatch' && inputs.merge_branch != ''
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Checkout main
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        fetch-tags: true
+        ref: main
+        token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Fast-forward merge into main
+      shell: pwsh
+      env:
+        MERGE_BRANCH: ${{ inputs.merge_branch }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $branch = $env:MERGE_BRANCH.Trim()
+        if ($branch -notmatch '^[A-Za-z0-9._/-]+$' -or $branch.StartsWith('-')) {
+          throw "Nome de branch inválido: $branch"
+        }
+        git fetch origin main "$branch" --prune
+        if ($LASTEXITCODE -ne 0) { throw "git fetch falhou ($LASTEXITCODE)" }
+        git checkout -B main origin/main
+        if ($LASTEXITCODE -ne 0) { throw "git checkout falhou ($LASTEXITCODE)" }
+        git merge --ff-only "origin/$branch"
+        if ($LASTEXITCODE -ne 0) {
+          throw "Merge de '$branch' em main não é fast-forward ou há conflitos; resolva manualmente (sem push forçado)."
+        }
+        git push origin main
+        if ($LASTEXITCODE -ne 0) { throw "git push origin main falhou ($LASTEXITCODE)" }
+        Write-Host "Branch '$branch' integrada em main via fast-forward."
+
   build-and-test:
+    needs: merge-to-main
+    if: always() && (needs.merge-to-main.result == 'success' || needs.merge-to-main.result == 'skipped')
     runs-on: windows-latest
 
     steps:
@@ -210,8 +269,8 @@ jobs:
       working-directory: ${{ github.workspace }}
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-and-test
+    if: always() && (needs.build-and-test.result == 'success') && (needs.merge-to-main.result == 'success' || needs.merge-to-main.result == 'skipped') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_tag))
+    needs: [build-and-test, merge-to-main]
     runs-on: windows-latest
     permissions:
       contents: write
@@ -222,6 +281,10 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        fetch-tags: true
+        token: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -259,16 +322,65 @@ jobs:
         Write-Host "ISCC.exe ready: $iscc"
       working-directory: ${{ github.workspace }}
 
-    - name: Resolve version from tag
+    - name: Resolve version from tag or input
       id: version
       shell: pwsh
+      env:
+        REF: ${{ github.ref }}
+        REF_NAME: ${{ github.ref_name }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_BUMP: ${{ inputs.bump }}
       run: |
-        $tag = "${{ github.ref_name }}"
-        $version = $tag -replace '^v', ''
+        $ErrorActionPreference = 'Stop'
+        if ($env:REF -like 'refs/tags/v*') {
+          $version = $env:REF_NAME -replace '^v', ''
+        } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_VERSION)) {
+          $version = $env:INPUT_VERSION.Trim() -replace '^v', ''
+        } else {
+          $latest = [version]'0.0.0'
+          foreach ($tag in @(git tag --list 'v*')) {
+            if ("$tag".Trim() -match '^v(\d+\.\d+\.\d+)$') {
+              $candidate = [version]$Matches[1]
+              if ($candidate -gt $latest) { $latest = $candidate }
+            }
+          }
+          $bump = $env:INPUT_BUMP
+          if ([string]::IsNullOrWhiteSpace($bump)) { $bump = 'patch' }
+          switch ($bump) {
+            'major' { $version = "$($latest.Major + 1).0.0" }
+            'minor' { $version = "$($latest.Major).$($latest.Minor + 1).0" }
+            'patch' { $version = "$($latest.Major).$($latest.Minor).$($latest.Build + 1)" }
+            default { throw "Bump inválido: $bump" }
+          }
+        }
         if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-          throw "Tag inválida para release: $tag"
+          throw "Versão inválida para release: $version"
         }
         "version=$version" >> $env:GITHUB_OUTPUT
+        "prerelease=$($version.Contains('-').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+        Write-Host "Release version: $version"
+
+    - name: Ensure tag exists on origin
+      shell: pwsh
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $tag = "v$env:VERSION"
+        $remote = @(git ls-remote --tags origin "refs/tags/$tag")
+        if ($remote.Count -gt 0) {
+          Write-Host "Tag $tag já existe no origin; reutilizando."
+          exit 0
+        }
+        if (@(git tag --list $tag).Count -eq 0) {
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a $tag -m "Release $tag"
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar tag $tag ($LASTEXITCODE)" }
+        }
+        git push origin $tag
+        if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar tag $tag ($LASTEXITCODE)" }
+        Write-Host "Tag $tag criada e enviada ao origin."
 
     - name: Package portable release and installer
       shell: pwsh
@@ -305,7 +417,7 @@ jobs:
       with:
         name: PiCode ${{ steps.version.outputs.version }}
         generate_release_notes: true
-        prerelease: ${{ contains(github.ref_name, '-') }}
+        prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
         files: |
           artifacts/release/PiCode-${{ steps.version.outputs.version }}-win-x64.zip
           artifacts/release/installer/PiCode-setup-${{ steps.version.outputs.version }}-win-x64.exe
