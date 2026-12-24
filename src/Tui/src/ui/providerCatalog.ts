@@ -65,6 +65,13 @@ export const PROVIDER_CATALOG: readonly CatalogItem[] = [
     group: PROVIDER_DATA.groups.remote
   },
   {
+    id: MODELS.ids.qwen35_4b,
+    label: MODELS.labels.qwen35_4b,
+    detail: PROVIDER_DATA.details.ollamaModel,
+    group: PROVIDER_DATA.groups.modelsPc,
+    providerId: PROVIDER_DATA.ids.pc
+  },
+  {
     id: MODELS.ids.qwen38Local,
     label: MODELS.labels.qwen38Local,
     detail: PROVIDER_DATA.details.localModel,

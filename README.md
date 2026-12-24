@@ -125,11 +125,27 @@ PiCode/
 └── README.md
 ```
 
-`.pi-harness/` (snapshots/transcripts), `artifacts/` (binários e logs), `node_modules/` e `BACKLOG.md` na raiz (rascunho local) são ignorados pelo Git. O backlog não está publicado no estado atual do repositório; o contrato técnico ativo está documentado em `docs/protocol-v1.md`.
+`.picode/` (snapshots/transcripts), `artifacts/` (binários e logs), `node_modules/` e `BACKLOG.md` na raiz (rascunho local) são ignorados pelo Git. O backlog não está publicado no estado atual do repositório; o contrato técnico ativo está documentado em `docs/protocol-v1.md`.
 
 ## Versões publicadas e executável
 
 A versão portátil mais recente para Windows está disponível na [página de releases](https://github.com/PietroRodrigues/PiCode/releases/latest). O pacote contém o backend e os arquivos necessários para iniciar a aplicação; o Ollama e o modelo de linguagem continuam sendo dependências externas.
+
+### Instalação como CLI global (Windows)
+
+O instalador (`PiCode-setup-<versão>-win-x64.exe`) instala em `%LOCALAPPDATA%\Programs\PiCode` e adiciona essa pasta ao `PATH` do usuário; a desinstalação remove a entrada. Para instalar diretamente o build gerado por `build-release.cmd` (`dist/win-x64`):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
+```
+
+Depois, em uma **nova** janela do `cmd.exe`, PowerShell ou Windows Terminal, abra o agente de qualquer pasta digitando:
+
+```cmd
+picode
+```
+
+O diretório atual do terminal é usado como workspace (`PI_WORKSPACE`), sem mudar o `cwd`. Antes de abrir a TUI, `bootstrap-ollama.ps1` garante o Ollama e o modelo padrão `qwen3.5:4b` (ou `$env:PI_MODEL`), baixando-o se necessário; configure `$env:OLLAMA_BASE_URL` para outro host.
 
 <!-- MÍDIA:
 
@@ -153,8 +169,8 @@ Depois de enviar os arquivos para docs/media/, remova somente os delimitadores H
 ## Primeira execução
 
 ```powershell
-# 1. Instale o modelo padrão no Ollama
-ollama pull qwen3.8-2b-local
+# 1. Instale o modelo padrão no Ollama (o bootstrap também faz isso automaticamente ao abrir o PiCode)
+ollama pull qwen3.5:4b
 
 # 2. (Opcional) copie a configuração e ajuste o que precisar
 Copy-Item .env.example .env
@@ -173,7 +189,7 @@ $env:PI_SKIP_TUI = '1'
 dotnet run --project src/PiCode.csproj
 ```
 
-> **Tool calling:** o modelo padrão responde em texto. Para testar chamadas de ferramentas, use um modelo com suporte a functions, por exemplo `PI_MODEL=qwen3-6b-iq2-local`.
+> **Tool calling:** o padrão `qwen3.5:4b` pertence à família `qwen3`, detectada como compatível com ferramentas. Outro exemplo: `PI_MODEL=qwen3-6b-iq2-local`.
 
 ## Como funciona em execução
 

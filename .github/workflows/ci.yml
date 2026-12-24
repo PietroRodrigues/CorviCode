@@ -15,142 +15,199 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+    - name: Checkout
+      uses: actions/checkout@v4
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.400
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.400
 
-      - name: Restore
-        run: dotnet restore PiCode.slnx
+    - name: Restore
+      run: dotnet restore PiCode.slnx
 
-      - name: Build
-        run: dotnet build PiCode.slnx --no-restore --configuration Release
+    - name: Build
+      run: dotnet build PiCode.slnx --no-restore --configuration Release
 
-      - name: Test
-        run: dotnet test PiCode.slnx --no-build --configuration Release --collect:"XPlat Code Coverage"
+    - name: Test
+      run: dotnet test PiCode.slnx --no-build --configuration Release --collect:"XPlat Code Coverage"
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.5
 
-      - name: Install TUI dependencies
-        run: bun install --frozen-lockfile
-        working-directory: src/Tui
+    - name: Install TUI dependencies
+      run: bun install --frozen-lockfile
+      working-directory: src/Tui
 
-      - name: Check TUI architecture
-        run: bun run check:arch
-        working-directory: src/Tui
+    - name: Check TUI architecture
+      run: bun run check:arch
+      working-directory: src/Tui
 
-      - name: Typecheck TUI
-        run: bun run typecheck
-        working-directory: src/Tui
+    - name: Typecheck TUI
+      run: bun run typecheck
+      working-directory: src/Tui
 
-      - name: Test TUI
-        run: bun run test
-        working-directory: src/Tui
+    - name: Test TUI
+      run: bun run test
+      working-directory: src/Tui
 
-      - name: Build TUI
-        run: bun run build
-        working-directory: src/Tui
+    - name: Build TUI
+      run: bun run build
+      working-directory: src/Tui
 
-      - name: Smoke test service mode
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $env:PI_SKIP_TUI = '1'
-          $env:PI_HOST_PORT = '0'
-          # O smoke test valida apenas o serviço local; não precisa subir o Ollama.
-          $env:OLLAMA_AUTO_START = '0'
+    - name: Validate PowerShell scripts
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        foreach ($script in @('bootstrap-ollama.ps1', 'scripts/install.ps1', 'scripts/package-release.ps1')) {
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD $script), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.ToString() }
+            throw "Parse failed: $script"
+          }
+          Write-Host "Parse OK: $script"
+        }
+      working-directory: ${{ github.workspace }}
 
-          $endpointPath = Join-Path $PWD '.picode/runtime/host.json'
-          $backend = Join-Path $PWD 'artifacts/bin/PiCode/release/PiCode.exe'
-          if (-not (Test-Path -LiteralPath $backend)) {
-            throw "Backend não encontrado em $backend. O build Release não gerou o executável esperado."
+    - name: Ensure Inno Setup is installed
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $candidates = @()
+        if (${env:ProgramFiles(x86)}) { $candidates += Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+        if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe' }
+        $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
+        if (-not $iscc) {
+          $found = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue
+          if ($found) { $iscc = $found.Source }
+        }
+        if (-not $iscc) {
+          Write-Host 'Inno Setup not found; installing...'
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) {
+            winget install --id JRSoftware.InnoSetup -e --accept-source-agreements --accept-package-agreements
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup 6 (ISCC.exe).' }
+          }
+          $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
+        }
+        if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup.' }
+        Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $iscc)
+        Write-Host "ISCC.exe ready: $iscc"
+      working-directory: ${{ github.workspace }}
+
+    - name: Smoke test service mode
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $env:PI_SKIP_TUI = '1'
+        $env:PI_HOST_PORT = '0'
+        # O smoke test valida apenas o serviço local; não precisa subir o Ollama.
+        $env:OLLAMA_AUTO_START = '0'
+
+        $endpointPath = Join-Path $PWD '.picode/runtime/host.json'
+        $backend = Join-Path $PWD 'artifacts/bin/PiCode/release/PiCode.exe'
+        if (-not (Test-Path -LiteralPath $backend)) {
+          throw "Backend não encontrado em $backend. O build Release não gerou o executável esperado."
+        }
+
+        $tempDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+        $stdout = Join-Path $tempDir 'pi-smoke-out.log'
+        $stderr = Join-Path $tempDir 'pi-smoke-err.log'
+
+        Remove-Item -LiteralPath $endpointPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
+
+        $process = Start-Process -FilePath $backend `
+          -ArgumentList '--serve' `
+          -WorkingDirectory $PWD `
+          -PassThru `
+          -NoNewWindow `
+          -RedirectStandardOutput $stdout `
+          -RedirectStandardError $stderr
+
+        try {
+          # O serviço publica host.json antes de inicializar o agente/modelo.
+          # Polling evita flakiness do runner em vez de confiar em sleep fixo.
+          $deadline = (Get-Date).AddSeconds(30)
+          while (
+            -not (Test-Path -LiteralPath $endpointPath) -and
+            -not $process.HasExited -and
+            (Get-Date) -lt $deadline
+          ) {
+            Start-Sleep -Milliseconds 250
           }
 
-          $tempDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
-          $stdout = Join-Path $tempDir 'pi-smoke-out.log'
-          $stderr = Join-Path $tempDir 'pi-smoke-err.log'
+          if ($process.HasExited) {
+            $process.WaitForExit()
+            throw "O serviço encerrou antes de publicar o endpoint (exit code $($process.ExitCode))."
+          }
 
+          if (-not (Test-Path -LiteralPath $endpointPath)) {
+            throw "Timeout aguardando o endpoint em $endpointPath."
+          }
+
+          $endpoint = Get-Content -LiteralPath $endpointPath -Raw | ConvertFrom-Json
+          if (-not $endpoint.port -or $endpoint.port -lt 1) {
+            throw "O serviço publicou uma porta inválida: $($endpoint.port)."
+          }
+          if ($endpoint.pid -ne $process.Id) {
+            throw "O endpoint pertence ao PID $($endpoint.pid), não ao processo iniciado ($($process.Id))."
+          }
+
+          Write-Host "Service started on port $($endpoint.port)"
+        }
+        catch {
+          if (Test-Path -LiteralPath $stdout) {
+            Write-Host '--- serviço stdout ---'
+            Get-Content -LiteralPath $stdout
+          }
+          if (Test-Path -LiteralPath $stderr) {
+            Write-Host '--- serviço stderr ---'
+            Get-Content -LiteralPath $stderr
+          }
+          throw
+        }
+        finally {
+          if (-not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            $process.WaitForExit()
+          }
           Remove-Item -LiteralPath $endpointPath -Force -ErrorAction SilentlyContinue
           Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
+        }
+      working-directory: ${{ github.workspace }}
 
-          $process = Start-Process -FilePath $backend `
-            -ArgumentList '--serve' `
-            -WorkingDirectory $PWD `
-            -PassThru `
-            -NoNewWindow `
-            -RedirectStandardOutput $stdout `
-            -RedirectStandardError $stderr
+    - name: Smoke test package and installer build
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $version = '0.1.0-ci'
+        pwsh scripts/package-release.ps1 -Version $version -Zip
+        if ($LASTEXITCODE -ne 0) {
+          throw "package-release.ps1 falhou com código $LASTEXITCODE"
+        }
 
-          try {
-            # O serviço publica host.json antes de inicializar o agente/modelo.
-            # Polling evita flakiness do runner em vez de confiar em sleep fixo.
-            $deadline = (Get-Date).AddSeconds(30)
-            while (
-              -not (Test-Path -LiteralPath $endpointPath) -and
-              -not $process.HasExited -and
-              (Get-Date) -lt $deadline
-            ) {
-              Start-Sleep -Milliseconds 250
-            }
-
-            if ($process.HasExited) {
-              $process.WaitForExit()
-              throw "O serviço encerrou antes de publicar o endpoint (exit code $($process.ExitCode))."
-            }
-
-            if (-not (Test-Path -LiteralPath $endpointPath)) {
-              throw "Timeout aguardando o endpoint em $endpointPath."
-            }
-
-            $endpoint = Get-Content -LiteralPath $endpointPath -Raw | ConvertFrom-Json
-            if (-not $endpoint.port -or $endpoint.port -lt 1) {
-              throw "O serviço publicou uma porta inválida: $($endpoint.port)."
-            }
-            if ($endpoint.pid -ne $process.Id) {
-              throw "O endpoint pertence ao PID $($endpoint.pid), não ao processo iniciado ($($process.Id))."
-            }
-
-            Write-Host "Service started on port $($endpoint.port)"
+        $payload = 'artifacts/release/payload'
+        foreach ($file in @('PiCode.cmd', 'PiCode-Service.cmd', 'PiCode-Attach.cmd', 'bootstrap-ollama.ps1')) {
+          if (-not (Test-Path -LiteralPath (Join-Path $payload $file))) {
+            throw "Arquivo ausente no payload: $file"
           }
-          catch {
-            if (Test-Path -LiteralPath $stdout) {
-              Write-Host '--- serviço stdout ---'
-              Get-Content -LiteralPath $stdout
-            }
-            if (Test-Path -LiteralPath $stderr) {
-              Write-Host '--- serviço stderr ---'
-              Get-Content -LiteralPath $stderr
-            }
-            throw
-          }
-          finally {
-            if (-not $process.HasExited) {
-              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-              $process.WaitForExit()
-            }
-            Remove-Item -LiteralPath $endpointPath -Force -ErrorAction SilentlyContinue
-          }
-        working-directory: ${{ github.workspace }}
+        }
 
-      - name: Smoke test package build
-        run: |
-          pwsh scripts/package-release.ps1 -Version 0.1.0-ci -SkipInstaller -Zip
-          if (-not (Test-Path 'artifacts/release/payload/PiCode.cmd')) {
-            Write-Error "Package launcher not found"
-            exit 1
+        $zip = "artifacts/release/PiCode-$version-win-x64.zip"
+        $installer = "artifacts/release/installer/PiCode-setup-$version-win-x64.exe"
+        foreach ($file in @($zip, $installer)) {
+          if (-not (Test-Path -LiteralPath $file)) {
+            throw "Artefato ausente: $file"
           }
-          if (-not (Test-Path 'artifacts/release/PiCode-0.1.0-ci-win-x64.zip')) {
-            Write-Error "Portable package not found"
-            exit 1
-          }
-          Write-Host "Package built successfully"
-        working-directory: ${{ github.workspace }}
+        }
+        Write-Host 'Package, launcher scripts and Inno Setup installer built successfully'
+      working-directory: ${{ github.workspace }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -163,54 +220,92 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+    - name: Checkout
+      uses: actions/checkout@v4
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.400
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.400
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.5
 
-      - name: Resolve version from tag
-        id: version
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          $version = $tag -replace '^v', ''
-          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-            throw "Tag inválida para release: $tag"
+    - name: Ensure Inno Setup is installed
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $candidates = @()
+        if (${env:ProgramFiles(x86)}) { $candidates += Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+        if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe' }
+        $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
+        if (-not $iscc) {
+          $found = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue
+          if ($found) { $iscc = $found.Source }
+        }
+        if (-not $iscc) {
+          Write-Host 'Inno Setup not found; installing...'
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) {
+            winget install --id JRSoftware.InnoSetup -e --accept-source-agreements --accept-package-agreements
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup 6 (ISCC.exe).' }
           }
-          "version=$version" >> $env:GITHUB_OUTPUT
+          $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
+        }
+        if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup.' }
+        Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $iscc)
+        Write-Host "ISCC.exe ready: $iscc"
+      working-directory: ${{ github.workspace }}
 
-      - name: Package portable release
-        shell: pwsh
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          pwsh scripts/package-release.ps1 -Version $env:VERSION -SkipInstaller -Zip
-          $zip = "artifacts/release/PiCode-$env:VERSION-win-x64.zip"
-          if (-not (Test-Path -LiteralPath $zip)) {
-            throw "Pacote portátil não encontrado em $zip."
+    - name: Resolve version from tag
+      id: version
+      shell: pwsh
+      run: |
+        $tag = "${{ github.ref_name }}"
+        $version = $tag -replace '^v', ''
+        if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+          throw "Tag inválida para release: $tag"
+        }
+        "version=$version" >> $env:GITHUB_OUTPUT
+
+    - name: Package portable release and installer
+      shell: pwsh
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        pwsh scripts/package-release.ps1 -Version $env:VERSION -Zip
+        if ($LASTEXITCODE -ne 0) {
+          throw "package-release.ps1 falhou com código $LASTEXITCODE"
+        }
+        $zip = "artifacts/release/PiCode-$env:VERSION-win-x64.zip"
+        $installer = "artifacts/release/installer/PiCode-setup-$env:VERSION-win-x64.exe"
+        foreach ($file in @($zip, $installer)) {
+          if (-not (Test-Path -LiteralPath $file)) {
+            throw "Artefato ausente: $file"
           }
+        }
+      working-directory: ${{ github.workspace }}
 
-      - name: Upload portable artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PiCode-${{ steps.version.outputs.version }}-win-x64
-          path: artifacts/release/PiCode-${{ steps.version.outputs.version }}-win-x64.zip
-          if-no-files-found: error
+    - name: Upload release artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: PiCode-${{ steps.version.outputs.version }}-win-x64
+        path: |
+          artifacts/release/PiCode-${{ steps.version.outputs.version }}-win-x64.zip
+          artifacts/release/installer/PiCode-setup-${{ steps.version.outputs.version }}-win-x64.exe
+        if-no-files-found: error
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          name: PiCode ${{ steps.version.outputs.version }}
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          files: artifacts/release/PiCode-${{ steps.version.outputs.version }}-win-x64.zip
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v2
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        name: PiCode ${{ steps.version.outputs.version }}
+        generate_release_notes: true
+        prerelease: ${{ contains(github.ref_name, '-') }}
+        files: |
+          artifacts/release/PiCode-${{ steps.version.outputs.version }}-win-x64.zip
+          artifacts/release/installer/PiCode-setup-${{ steps.version.outputs.version }}-win-x64.exe

@@ -92,6 +92,7 @@ if (-not $bunCommand.Source) {
 }
 Copy-Item -LiteralPath $bunCommand.Source -Destination (Join-Path $runtimeDir "bun.exe") -Force
 
+Copy-Item -Path (Join-Path $Root "bootstrap-ollama.ps1") -Destination (Join-Path $payload "bootstrap-ollama.ps1") -Force
 Copy-Item -Path (Join-Path $Root "README.md") -Destination (Join-Path $payload "README.md") -Force
 Copy-Item -Path (Join-Path $Root ".env.example") -Destination (Join-Path $payload ".env.example") -Force
 Copy-Item -Path (Join-Path $Root "installer\START_HERE.md") -Destination (Join-Path $payload "START_HERE.md") -Force
@@ -102,7 +103,9 @@ $launcher = @'
 setlocal
 set "PI_BACKEND_DLL=%~dp0backend\PiCode.exe"
 set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
-set "PI_WORKSPACE=%~dp0"
+if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
+if errorlevel 1 exit /b 1
 "%~dp0runtime\bun.exe" "%~dp0tui\dist\index.js" %*
 endlocal
 '@
@@ -113,7 +116,9 @@ $launcherService = @'
 setlocal
 set "PI_BACKEND_DLL=%~dp0backend\PiCode.exe"
 set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
-set "PI_WORKSPACE=%~dp0"
+if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
+if errorlevel 1 exit /b 1
 "%~dp0backend\PiCode.exe" --serve
 endlocal
 '@
@@ -124,7 +129,7 @@ $launcherAttach = @'
 setlocal
 set "PI_BACKEND_DLL=%~dp0backend\PiCode.exe"
 set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
-set "PI_WORKSPACE=%~dp0"
+if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
 "%~dp0runtime\bun.exe" "%~dp0tui\dist\index.js" %*
 endlocal
 '@
@@ -141,12 +146,12 @@ if (-not $SkipInstaller) {
         }
     }
 
-    Copy-Item -Path (Join-Path $Root "installer\PiHarness.iss") -Destination (Join-Path $fullOutput "PiHarness.iss") -Force
+    Copy-Item -Path (Join-Path $Root "installer\PiCode.iss") -Destination (Join-Path $fullOutput "PiCode.iss") -Force
 
     $previous = Get-Location
     try {
         Set-Location $fullOutput
-        & $iscc "/DAppVersion=$Version" "PiHarness.iss"
+        & $iscc "/DAppVersion=$Version" "PiCode.iss"
         if ($LASTEXITCODE -ne 0) {
             throw "ISCC falhou com código $LASTEXITCODE"
         }

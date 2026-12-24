@@ -17,16 +17,18 @@ PiCode.cmd
 **Instalador:** use o atalho **PiCode** no Menu Iniciar (ou o atalho na área de trabalho, se você habilitou essa opção). Também é possível executar:
 
 ```text
-%LOCALAPPDATA%\PiCode\PiCode.cmd
+picode
 ```
+
+O diretório atual do terminal é usado como workspace.
 
 ## Primeira execução
 
 1. Instale o Ollama: https://ollama.com/download
-2. Baixe o modelo padrão abrindo um terminal e executando:
+2. Baixe o modelo padrão abrindo um terminal e executando (o `picode` também instala/inicia o Ollama e baixa o modelo automaticamente se faltarem):
 
    ```powershell
-   ollama pull qwen3.8-2b-local
+   ollama pull qwen3.5:4b
    ```
 
 3. (Opcional) copie `.env.example` para `.env` na pasta da instalação e ajuste `PI_MODEL`, `OLLAMA_BASE_URL` ou outros parâmetros.
@@ -47,7 +49,7 @@ PI_MODEL=qwen3-6b-iq2-local
 | `Ctrl+C` | Copia seleção ou cancela o turno; não encerra o programa. |
 | `Y` / `N` / `Esc` | Aprova ou nega uma ferramenta sensível. |
 
-Conversas ficam em `.pi-harness/sessions/` dentro da pasta do pacote. Logs de diagnóstico ficam em `artifacts/debug/`.
+Conversas ficam em `.picode/sessions/` dentro do diretório de trabalho (`PI_WORKSPACE`). Logs de diagnóstico ficam em `artifacts/debug/`.
 
 ## Se algo aparecer estranho ao abrir
 

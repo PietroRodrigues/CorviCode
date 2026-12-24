@@ -136,6 +136,7 @@ export const TOOLS = {
 // Finalidade: ids, rótulos e valores de fallback usados pela TUI.
 export const MODELS = {
   ids: {
+    qwen35_4b: "qwen-3.5-4b",
     qwen38Local: "qwen-local",
     qwen36Iq2: "qwen-iq2",
     qwen25_3b: "qwen-3b",
@@ -146,6 +147,7 @@ export const MODELS = {
     phi4: "phi4"
   },
   labels: {
+    qwen35_4b: "qwen3.5:4b",
     qwen38Local: "qwen3.8-2b-local",
     qwen36Iq2: "qwen3-6b-iq2-local",
     qwen25_3b: "qwen2.5:3b",
@@ -157,7 +159,7 @@ export const MODELS = {
   },
   fallbacks: {
     provider: "Ollama (Local)",
-    model: "qwen3.8-2b-local",
+    model: "qwen3.5:4b",
     runtime: "Ollama"
   }
 } as const

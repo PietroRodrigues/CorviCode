@@ -512,7 +512,7 @@ CREATE VIRTUAL TABLE session_messages_fts USING fts5(
 | 2 | **Event Sourcing Completo** | `Bus`, `SessionEvent`, `SessionStore` | `EventStore`, `SessionEvent` types, `EventBus` |
 | 3 | **Session Fork** | `Session.fork()`, `SessionFork` | `SessionService.ForkAsync()`, `SessionFork` model |
 | 4 | **Compaction Semântica** | `Session.compact()`, `CompactionMessage` | `SessionService.CompactAsync()`, `CompactionMessage`, LLM summary |
-| 5 | **Revert/Undo** | `Session.revert.stage/commit/clear` | `RevertService`, file snapshots em `.pi-harness/snapshots/` |
+| 5 | **Revert/Undo** | `Session.revert.stage/commit/clear` | `RevertService`, file snapshots em `.picode/snapshots/` |
 | 6 | **Agents/Subagents** | `Agent` service, `Plan`/`Build` | `AgentService`, perfis: **Builder/Plane/Researcher** |
 | 7 | **Location/Project/Workspace** | `Location`, `Project`, `Workspace` | `LocationService`, `ProjectService`, `WorkspaceService` |
 | 8 | **Permissions Ruleset** | `Permission.Ruleset`, `PermissionPolicy` | `PermissionPolicy`, `PermissionRuleset`, per-tool/action/path |
@@ -605,7 +605,7 @@ CREATE VIRTUAL TABLE session_messages_fts USING fts5(
 |------|-----------|-------------|------------|
 | 4.1 | `SessionService.RunShellAsync(command)` — executa via `ProcessJob`, stream output, gera `ShellMessage` | 13, 34, 89 | Shell com streaming |
 | 4.2 | Tool streaming output (progresso de ferramentas) | 34 | Output incremental |
-| 4.3 | `SkillService` — descobre `SKILL.md` em `.pi-harness/skills/` e projeto, carrega sob demanda | 81 | Skills funcionais |
+| 4.3 | `SkillService` — descobre `SKILL.md` em `.picode/skills/` e projeto, carrega sob demanda | 81 | Skills funcionais |
 | 4.4 | `SessionService.ActivateSkillAsync(skillId)` — injeta conteúdo na inbox como synthetic | 81 | Skill no loop |
 | 4.5 | `McpClient` (C# SDK oficial) — stdio transport, descoberta de tools, adapter para `IAgentTool` | 23 | MCP local cliente |
 | 4.6 | Ferramentas Git: `git_status`, `git_diff`, `git_log` (read-only) | 74 | Contexto Git |
@@ -744,7 +744,7 @@ CREATE VIRTUAL TABLE session_messages_fts USING fts5(
 | `plan` | **Plane** | Explora, analisa, planeja — **sem escrita** | `read_file`, `list_directory`, `search_code`, `glob_files`, `git_status`, `git_diff` | `read: allow`, `write: deny`, `shell: deny` |
 | `general` (subagent) | **Researcher** (subagent) | Delegação para pesquisa profunda isolada | Configurável (herda do pai) | Herda do pai, nunca amplia |
 
-**Configuração (`.pi-harness/agents.json`):**
+**Configuração (`.picode/agents.json`):**
 ```json
 {
   "agents": [

@@ -468,7 +468,7 @@ public class LocalHostServerTests
     {
         public string Root { get; } = Path.Combine(
             Path.GetTempPath(),
-            "pi-harness-server-tests",
+            "picode-server-tests",
             Guid.NewGuid().ToString("N"));
 
         public void Dispose()

@@ -10,7 +10,7 @@ public static partial class Constants
     public static class Defaults
     {
         public const string BaseUrl = "http://127.0.0.1:11434";
-        public const string Model = "qwen3.8-2b-local";
+        public const string Model = "qwen3.5:4b";
         public const int TimeoutSeconds = Timeouts.RequestSeconds;
         public const bool AutoStart = true;
         public const int StartupTimeoutSeconds = Timeouts.StartupSeconds;

@@ -97,8 +97,5 @@ id_rsa*
 BACKLOG.md
 docs/BACKLOG.md
 
-# ============================================================
-# Estado de runtime do harness (sessões, endpoint com token, banco local)
-# ============================================================
-.pi-harness/
+# Banco SQLite legado que comandos antigos ainda podem criar na raiz
 sessions.db

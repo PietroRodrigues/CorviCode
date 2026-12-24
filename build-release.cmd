@@ -122,7 +122,9 @@ echo [6/6] Criando scripts de inicializacao...
     echo setlocal
     echo set "PI_BACKEND_DLL=%%~dp0backend\PiCode.exe"
     echo set "PI_HOST_LOG=%%~dp0artifacts\debug\pi-host.log"
-    echo set "PI_WORKSPACE=%%~dp0"
+    echo if not defined PI_WORKSPACE set "PI_WORKSPACE=%%CD%%"
+    echo powershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0bootstrap-ollama.ps1"
+    echo if errorlevel 1 exit /b 1
     echo "%%~dp0runtime\bun.exe" "%%~dp0tui\dist\index.js" %%*
     echo endlocal
 ) > "%DIST_DIR%\PiCode.cmd"
@@ -133,7 +135,9 @@ echo [6/6] Criando scripts de inicializacao...
     echo setlocal
     echo set "PI_BACKEND_DLL=%%~dp0backend\PiCode.exe"
     echo set "PI_HOST_LOG=%%~dp0artifacts\debug\pi-host.log"
-    echo set "PI_WORKSPACE=%%~dp0"
+    echo if not defined PI_WORKSPACE set "PI_WORKSPACE=%%CD%%"
+    echo powershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0bootstrap-ollama.ps1"
+    echo if errorlevel 1 exit /b 1
     echo "%%~dp0backend\PiCode.exe" --serve
     echo endlocal
 ) > "%DIST_DIR%\PiCode-Service.cmd"
@@ -144,12 +148,13 @@ echo [6/6] Criando scripts de inicializacao...
     echo setlocal
     echo set "PI_BACKEND_DLL=%%~dp0backend\PiCode.exe"
     echo set "PI_HOST_LOG=%%~dp0artifacts\debug\pi-host.log"
-    echo set "PI_WORKSPACE=%%~dp0"
+    echo if not defined PI_WORKSPACE set "PI_WORKSPACE=%%CD%%"
     echo "%%~dp0runtime\bun.exe" "%%~dp0tui\dist\index.js" %%*
     echo endlocal
 ) > "%DIST_DIR%\PiCode-Attach.cmd"
 
-:: Copiar arquivos de documentacao
+:: Copiar bootstrap e documentacao
+copy /Y "%ROOT%\bootstrap-ollama.ps1" "%DIST_DIR%\bootstrap-ollama.ps1" >nul
 copy /Y "%ROOT%\README.md" "%DIST_DIR%\README.md" >nul 2>&1
 copy /Y "%ROOT%\installer\START_HERE.md" "%DIST_DIR%\START_HERE.md" >nul 2>&1
 copy /Y "%ROOT%\installer\THIRD_PARTY_NOTICES.md" "%DIST_DIR%\THIRD_PARTY_NOTICES.md" >nul 2>&1
@@ -177,6 +182,7 @@ echo   ^|   ^|-- bun.lock
 echo   ^|-- runtime\
 echo   ^|   ^|-- bun.exe       (runtime Bun)
 echo   ^|-- PiCode.cmd         (inicia TUI + Backend)
+echo   ^|-- bootstrap-ollama.ps1 (garante Ollama e modelo)
 echo   ^|-- PiCode-Service.cmd (inicia apenas backend --serve)
 echo   ^|-- PiCode-Attach.cmd  (anexa TUI a backend existente)
 echo   ^|-- README.md
@@ -191,7 +197,7 @@ echo ===========================================================================
 if exist "%BACKEND_DIR%\PiCode.exe" (
     echo.
     for %%A in ("%BACKEND_DIR%\PiCode.exe") do set "EXE_SIZE=%%~zA"
-    echo Validacao: PiCode.exe encontrado (!EXE_SIZE! bytes)
+    echo Validacao: PiCode.exe encontrado (!EXE_SIZE! bytes^)
 ) else (
     echo.
     echo AVISO: PiCode.exe NAO encontrado em %BACKEND_DIR%!

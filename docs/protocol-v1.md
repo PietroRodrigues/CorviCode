@@ -22,7 +22,7 @@ No modo supervisor (F5), o `PiRuntime` inicia `--serve`, espera o endpoint ficar
 e só então inicia a TUI Bun com `PI_HOST_ENDPOINT` apontando para o registro. Ao sair,
 o supervisor pede o encerramento gracioso do serviço (EOF no stdin) e remove o endpoint.
 
-- **Endpoint:** `.pi-harness/runtime/host.json` (ou `PI_HOST_ENDPOINT`), com `pid`,
+- **Endpoint:** `.picode/runtime/host.json` (ou `PI_HOST_ENDPOINT`), com `pid`,
   `host`, `porta`, `token`, `workspace` e `startedAt`. A escrita é atômica e só o dono
   do token remove o arquivo.
 - **Lock atômico:** `host.json.lock` (aberto sem compartilhamento, excluído no fechamento)
@@ -528,10 +528,10 @@ A persistência em disco usa dois arquivos por sessão, separados do envelope de
 
 | Arquivo | Conteúdo |
 |---|---|
-| `.pi-harness/sessions/<id>/transcript.jsonl` | Mensagens append-only (uma linha JSON por `SessionMessage`). |
-| `.pi-harness/sessions/<id>/metadata.json` | Metadados atômicos (`SessionMetadata`: id, model, agent, cwd, branch, timestamps, messageCount e title). |
+| `.picode/sessions/<id>/transcript.jsonl` | Mensagens append-only (uma linha JSON por `SessionMessage`). |
+| `.picode/sessions/<id>/metadata.json` | Metadados atômicos (`SessionMetadata`: id, model, agent, cwd, branch, timestamps, messageCount e title). |
 
-O transcript é tolerante a linha final corrompida (ex.: crash durante escrita). O `SessionSnapshot` é reconstruído a partir do transcript + metadados na inicialização. Sessões legadas em `.pi-harness/sessions/<id>.json` continuam sendo lidas.
+O transcript é tolerante a linha final corrompida (ex.: crash durante escrita). O `SessionSnapshot` é reconstruído a partir do transcript + metadados na inicialização. Sessões legadas em `.picode/sessions/<id>.json` continuam sendo lidas.
 
 ## Códigos de erro
 
