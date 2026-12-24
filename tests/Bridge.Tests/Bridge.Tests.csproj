@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PiCode.csproj" />
+    <ProjectReference Include="..\..\src\CorviCode.csproj" />
     <ProjectReference Include="..\..\src\Contracts\Contracts.csproj" />
   </ItemGroup>
 </Project>

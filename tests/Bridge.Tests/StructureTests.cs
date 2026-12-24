@@ -12,10 +12,10 @@ public class StructureTests
 
         string[] paths =
         [
-            "PiCode.slnx",
+            "CorviCode.slnx",
             "docs/protocol-v1.md",
             ".env.example",
-            "src/PiCode.csproj",
+            "src/CorviCode.csproj",
             "src/Program.cs",
             "src/Bridge/CommandDispatcher.cs",
             "src/Configuration/ServiceSettings.cs",
@@ -92,7 +92,7 @@ public class StructureTests
 
             while (directory is not null)
             {
-                if (File.Exists(Path.Combine(directory.FullName, "PiCode.slnx")))
+                if (File.Exists(Path.Combine(directory.FullName, "CorviCode.slnx")))
                 {
                     return directory.FullName;
                 }
@@ -101,7 +101,7 @@ public class StructureTests
             }
         }
 
-        throw new DirectoryNotFoundException("Raiz do repositório (PiCode.slnx) não encontrada.");
+        throw new DirectoryNotFoundException("Raiz do repositório (CorviCode.slnx) não encontrada.");
     }
 }
 

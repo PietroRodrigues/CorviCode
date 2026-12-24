@@ -1,4 +1,4 @@
-# Ensures Ollama and the configured model are ready before PiCode starts.
+# Ensures Ollama and the configured model are ready before CorviCode starts.
 # Fast path: a single GET /api/tags when everything is already available.
 $ErrorActionPreference = 'Stop'
 

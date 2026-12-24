@@ -3,7 +3,7 @@
     <Project Path="src/Contracts/Contracts.csproj" />
     <Project Path="src/Core/Core.csproj" />
     <Project Path="src/Infrastructure/Infrastructure.csproj" />
-    <Project Path="src/PiCode.csproj" />
+    <Project Path="src/CorviCode.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Bridge.Tests/Bridge.Tests.csproj" />

@@ -83,13 +83,13 @@ jobs:
         dotnet-version: 10.0.400
 
     - name: Restore
-      run: dotnet restore PiCode.slnx
+      run: dotnet restore CorviCode.slnx
 
     - name: Build
-      run: dotnet build PiCode.slnx --no-restore --configuration Release
+      run: dotnet build CorviCode.slnx --no-restore --configuration Release
 
     - name: Test
-      run: dotnet test PiCode.slnx --no-build --configuration Release --collect:"XPlat Code Coverage"
+      run: dotnet test CorviCode.slnx --no-build --configuration Release --collect:"XPlat Code Coverage"
 
     - name: Setup Bun
       uses: oven-sh/setup-bun@v2
@@ -168,8 +168,8 @@ jobs:
         # O smoke test valida apenas o serviço local; não precisa subir o Ollama.
         $env:OLLAMA_AUTO_START = '0'
 
-        $endpointPath = Join-Path $PWD '.picode/runtime/host.json'
-        $backend = Join-Path $PWD 'artifacts/bin/PiCode/release/PiCode.exe'
+        $endpointPath = Join-Path $PWD '.corvicode/runtime/host.json'
+        $backend = Join-Path $PWD 'artifacts/bin/CorviCode/release/CorviCode.exe'
         if (-not (Test-Path -LiteralPath $backend)) {
           throw "Backend não encontrado em $backend. O build Release não gerou o executável esperado."
         }
@@ -246,24 +246,21 @@ jobs:
       run: |
         $ErrorActionPreference = 'Stop'
         $version = '0.1.0-ci'
-        pwsh scripts/package-release.ps1 -Version $version -Zip
+        pwsh scripts/package-release.ps1 -Version $version
         if ($LASTEXITCODE -ne 0) {
           throw "package-release.ps1 falhou com código $LASTEXITCODE"
         }
 
         $payload = 'artifacts/release/payload'
-        foreach ($file in @('PiCode.cmd', 'PiCode-Service.cmd', 'PiCode-Attach.cmd', 'bootstrap-ollama.ps1')) {
+        foreach ($file in @('CorviCode.cmd', 'CorviCode-Service.cmd', 'CorviCode-Attach.cmd', 'bootstrap-ollama.ps1')) {
           if (-not (Test-Path -LiteralPath (Join-Path $payload $file))) {
             throw "Arquivo ausente no payload: $file"
           }
         }
 
-        $zip = "artifacts/release/PiCode-$version-win-x64.zip"
-        $installer = "artifacts/release/installer/PiCode-setup-$version-win-x64.exe"
-        foreach ($file in @($zip, $installer)) {
-          if (-not (Test-Path -LiteralPath $file)) {
-            throw "Artefato ausente: $file"
-          }
+        $installer = "artifacts/release/installer/CorviCode-setup-$version-win-x64.exe"
+        if (-not (Test-Path -LiteralPath $installer)) {
+          throw "Artefato ausente: $installer"
         }
         Write-Host 'Package, launcher scripts and Inno Setup installer built successfully'
       working-directory: ${{ github.workspace }}
@@ -382,32 +379,27 @@ jobs:
         if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar tag $tag ($LASTEXITCODE)" }
         Write-Host "Tag $tag criada e enviada ao origin."
 
-    - name: Package portable release and installer
+    - name: Build installer
       shell: pwsh
       env:
         VERSION: ${{ steps.version.outputs.version }}
       run: |
         $ErrorActionPreference = 'Stop'
-        pwsh scripts/package-release.ps1 -Version $env:VERSION -Zip
+        pwsh scripts/package-release.ps1 -Version $env:VERSION
         if ($LASTEXITCODE -ne 0) {
           throw "package-release.ps1 falhou com código $LASTEXITCODE"
         }
-        $zip = "artifacts/release/PiCode-$env:VERSION-win-x64.zip"
-        $installer = "artifacts/release/installer/PiCode-setup-$env:VERSION-win-x64.exe"
-        foreach ($file in @($zip, $installer)) {
-          if (-not (Test-Path -LiteralPath $file)) {
-            throw "Artefato ausente: $file"
-          }
+        $installer = "artifacts/release/installer/CorviCode-setup-$env:VERSION-win-x64.exe"
+        if (-not (Test-Path -LiteralPath $installer)) {
+          throw "Artefato ausente: $installer"
         }
       working-directory: ${{ github.workspace }}
 
     - name: Upload release artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: PiCode-${{ steps.version.outputs.version }}-win-x64
-        path: |
-          artifacts/release/PiCode-${{ steps.version.outputs.version }}-win-x64.zip
-          artifacts/release/installer/PiCode-setup-${{ steps.version.outputs.version }}-win-x64.exe
+        name: CorviCode-${{ steps.version.outputs.version }}-win-x64
+        path: artifacts/release/installer/CorviCode-setup-${{ steps.version.outputs.version }}-win-x64.exe
         if-no-files-found: error
 
     - name: Create GitHub Release
@@ -415,9 +407,7 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
-        name: PiCode ${{ steps.version.outputs.version }}
+        name: CorviCode ${{ steps.version.outputs.version }}
         generate_release_notes: true
         prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
-        files: |
-          artifacts/release/PiCode-${{ steps.version.outputs.version }}-win-x64.zip
-          artifacts/release/installer/PiCode-setup-${{ steps.version.outputs.version }}-win-x64.exe
+        files: artifacts/release/installer/CorviCode-setup-${{ steps.version.outputs.version }}-win-x64.exe

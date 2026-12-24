@@ -1,6 +1,6 @@
 # Protocolo NDJSON v1
 
-Contrato exclusivo entre `src/Tui` e `PiCode`, independente do transporte.
+Contrato exclusivo entre `src/Tui` e `CorviCode`, independente do transporte.
 
 - **Framing:** uma mensagem JSON por linha (`\n`), UTF-8, em qualquer transporte.
 - **Transportes:** `--bridge stdio` (stdin/stdout do subprocesso) ou serviço local TCP
@@ -22,7 +22,7 @@ No modo supervisor (F5), o `PiRuntime` inicia `--serve`, espera o endpoint ficar
 e só então inicia a TUI Bun com `PI_HOST_ENDPOINT` apontando para o registro. Ao sair,
 o supervisor pede o encerramento gracioso do serviço (EOF no stdin) e remove o endpoint.
 
-- **Endpoint:** `.picode/runtime/host.json` (ou `PI_HOST_ENDPOINT`), com `pid`,
+- **Endpoint:** `.corvicode/runtime/host.json` (ou `PI_HOST_ENDPOINT`), com `pid`,
   `host`, `porta`, `token`, `workspace` e `startedAt`. A escrita é atômica e só o dono
   do token remove o arquivo.
 - **Lock atômico:** `host.json.lock` (aberto sem compartilhamento, excluído no fechamento)
@@ -144,7 +144,7 @@ o supervisor pede o encerramento gracioso do serviço (EOF no stdin) e remove o 
 {
   "sessionId": "sessao-1",
   "command": "dotnet build",
-  "cwd": "C:/projetos/PiCode"
+  "cwd": "C:/projetos/CorviCode"
 }
 ```
 
@@ -284,7 +284,7 @@ o supervisor pede o encerramento gracioso do serviço (EOF no stdin) e remove o 
   "id": "default",
   "model": "qwen3.8-2b-local",
   "agent": "geral",
-  "cwd": "C:/projetos/PiCode",
+  "cwd": "C:/projetos/CorviCode",
   "branch": "main",
   "messages": [
     { "role": "user", "text": "leia a.txt", "timestamp": "..." },
@@ -315,7 +315,7 @@ o supervisor pede o encerramento gracioso do serviço (EOF no stdin) e remove o 
       "id": "default",
       "model": "qwen3.8-2b-local",
       "agent": "geral",
-      "cwd": "C:/projetos/PiCode",
+      "cwd": "C:/projetos/CorviCode",
       "branch": "main",
       "createdAt": "2026-12-02T10:00:00.000Z",
       "updatedAt": "2026-12-02T10:30:00.000Z",
@@ -528,10 +528,10 @@ A persistência em disco usa dois arquivos por sessão, separados do envelope de
 
 | Arquivo | Conteúdo |
 |---|---|
-| `.picode/sessions/<id>/transcript.jsonl` | Mensagens append-only (uma linha JSON por `SessionMessage`). |
-| `.picode/sessions/<id>/metadata.json` | Metadados atômicos (`SessionMetadata`: id, model, agent, cwd, branch, timestamps, messageCount e title). |
+| `.corvicode/sessions/<id>/transcript.jsonl` | Mensagens append-only (uma linha JSON por `SessionMessage`). |
+| `.corvicode/sessions/<id>/metadata.json` | Metadados atômicos (`SessionMetadata`: id, model, agent, cwd, branch, timestamps, messageCount e title). |
 
-O transcript é tolerante a linha final corrompida (ex.: crash durante escrita). O `SessionSnapshot` é reconstruído a partir do transcript + metadados na inicialização. Sessões legadas em `.picode/sessions/<id>.json` continuam sendo lidas.
+O transcript é tolerante a linha final corrompida (ex.: crash durante escrita). O `SessionSnapshot` é reconstruído a partir do transcript + metadados na inicialização. Sessões legadas em `.corvicode/sessions/<id>.json` continuam sendo lidas.
 
 ## Códigos de erro
 

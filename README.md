@@ -1,13 +1,13 @@
-# PiCode
+# CorviCode
 
-[![CI](https://github.com/PietroRodrigues/PiCode/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PietroRodrigues/PiCode/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/github/v/release/PietroRodrigues/PiCode?color=3FB950&label=Última%20versão)](https://github.com/PietroRodrigues/PiCode/releases/latest)
+[![CI](https://github.com/PietroRodrigues/CorviCode/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PietroRodrigues/CorviCode/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/github/v/release/PietroRodrigues/CorviCode?color=3FB950&label=Última%20versão)](https://github.com/PietroRodrigues/CorviCode/releases/latest)
 
 **Status: em desenvolvimento ativo.** O núcleo de execução, a comunicação entre TUI e backend, as ferramentas locais, a persistência de sessões e a pipeline de validação estão implementados. Recursos e contratos ainda podem evoluir; este README e o [contrato NDJSON v1](docs/protocol-v1.md) descrevem o comportamento documentado no repositório.
 
-O PiCode é um *harness* — ambiente de execução controlado — para um assistente de IA no terminal. Ele separa a interface do agente:
+O CorviCode é um *harness* — ambiente de execução controlado — para um assistente de IA no terminal. Ele separa a interface do agente:
 
 - a **TUI** (Bun + OpenTUI) cuida do terminal, da digitação e da renderização;
-- o **backend** (`PiCode`, .NET) executa o agente, as ferramentas e a persistência;
+- o **backend** (`CorviCode`, .NET) executa o agente, as ferramentas e a persistência;
 - os dois conversam apenas por **[NDJSON v1](docs/protocol-v1.md)**, um JSON por linha.
 
 Hoje o único provider implementado é o **Ollama local**. A arquitetura foi preparada para receber outros providers, inclusive remotos com chave de API, mas isso ainda é evolução planejada — não é comportamento atual. Não há telemetria externa: diagnósticos e eventos ficam em arquivos locais em `artifacts/debug/`.
@@ -15,12 +15,12 @@ Hoje o único provider implementado é o **Ollama local**. A arquitetura foi pre
 ## Demonstração
 
 <!-- MÍDIA:
-- inserir GIF de 30–60 segundos em docs/media/picode-demo.gif, mostrando uma pergunta, a resposta em streaming e uma ferramenta sendo executada dentro do workspace.
+- inserir GIF de 30–60 segundos em docs/media/corvicode-demo.gif, mostrando uma pergunta, a resposta em streaming e uma ferramenta sendo executada dentro do workspace.
 Depois de enviar os arquivos para docs/media/, remova somente os delimitadores HTML que envolvem a galeria abaixo para exibi-la.
 -->
 <!--
 <p align="center">
-  <img src="docs/media/picode-demo.gif" alt="Demonstração do PiCode" width="680">
+  <img src="docs/media/corvicode-demo.gif" alt="Demonstração do CorviCode" width="680">
 </p>
 -->
 
@@ -28,13 +28,13 @@ Depois de enviar os arquivos para docs/media/, remova somente os delimitadores H
 
 ## Visão geral
 
-O PiCode permite:
+O CorviCode permite:
 
 - conversar com um modelo rodando no computador, com resposta em streaming;
 - cancelar um turno sem encerrar a sessão;
 - usar ferramentas de leitura, busca, listagem e edição de arquivos, com aprovação para operações sensíveis;
 - manter o agente preso a uma pasta de trabalho (`PI_WORKSPACE`) e a regras de segurança;
-- salvar e recuperar conversas em `.picode/sessions/` (transcript append-only + metadados);
+- salvar e recuperar conversas em `.corvicode/sessions/` (transcript append-only + metadados);
 - inspecionar toda a comunicação entre interface e backend pelos logs locais.
 
 Ele não é uma versão final de produto. Partes já estão estáveis e cobertas por testes; outras ainda são ilustrativas ou estão em planejamento, conforme a tabela [Estado atual e evoluções previstas](#estado-atual-e-evoluções-previstas).
@@ -44,13 +44,13 @@ Ele não é uma versão final de produto. Partes já estão estáveis e cobertas
 As dependências apontam sempre para a camada interna:
 
 ```text
-Tui ──NDJSON──> PiCode ──> Infrastructure ──> Core ──> Contracts
+Tui ──NDJSON──> CorviCode ──> Infrastructure ──> Core ──> Contracts
 ```
 
 | Camada | Responsabilidade |
 |---|---|
 | `Tui` | Interface de terminal: entrada, saída, estado reativo e cliente do protocolo. |
-| `PiCode` | Composition root, ponte NDJSON, configuração, logging e supervisão da TUI. |
+| `CorviCode` | Composition root, ponte NDJSON, configuração, logging e supervisão da TUI. |
 | `Infrastructure` | Ollama, ferramentas e persistência de sessões (transcript JSONL + metadados). |
 | `Core` | Orçamento de contexto, orquestrador e políticas. Não conhece HTTP, disco, host ou terminal. |
 | `Contracts` | Envelope, comandos, eventos, snapshot, metadados e constantes compartilhadas. É o único vocabulário comum. |
@@ -69,14 +69,14 @@ A fronteira entre TUI e backend é o protocolo. Para mudar mensagens, é preciso
 
 | Modo | Comando | Uso |
 |---|---|---|
-| **Supervise** (padrão) | `dotnet run --project src/PiCode.csproj` | Inicia o serviço local (`--serve`) e a TUI supervisionada. |
-| **Serviço** | `dotnet run --project src/PiCode.csproj -- --serve` | Sobe apenas o serviço NDJSON em loopback. |
-| **Stdio** | `dotnet run --project src/PiCode.csproj -- --bridge stdio` | Backend NDJSON sobre stdin/stdout (fallback/testes). |
+| **Supervise** (padrão) | `dotnet run --project src/CorviCode.csproj` | Inicia o serviço local (`--serve`) e a TUI supervisionada. |
+| **Serviço** | `dotnet run --project src/CorviCode.csproj -- --serve` | Sobe apenas o serviço NDJSON em loopback. |
+| **Stdio** | `dotnet run --project src/CorviCode.csproj -- --bridge stdio` | Backend NDJSON sobre stdin/stdout (fallback/testes). |
 | **Attach** | `bun run src/index.ts` (com `PI_HOST_ENDPOINT`) | TUI conecta a um serviço já rodando. |
 
 ### Ciclo de vida
 
-1. O supervisor inicia `PiCode --serve`, aguarda o endpoint ficar vivo e injeta `PI_HOST_ENDPOINT` na TUI.
+1. O supervisor inicia `CorviCode --serve`, aguarda o endpoint ficar vivo e injeta `PI_HOST_ENDPOINT` na TUI.
 2. A TUI conecta por socket loopback (NDJSON v1) ou cai para `--bridge stdio` se o endpoint não existir.
 3. Ao sair (`/sair` ou `/exit`), o supervisor drena o turno, salva a sessão, fecha conexões, para o host e encerra a árvore de processos.
 4. O Job Object do Windows garante que, mesmo com `Stop-Process` ou `Shift+F5`, todos os processos filhos são encerrados.
@@ -95,7 +95,7 @@ Fluxo recomendado para quem entra no projeto: escolher um item do backlog → en
 ## Estrutura
 
 ```text
-PiCode/
+CorviCode/
 ├── .github/workflows/ci.yml     build, testes e guardrails
 ├── .vscode/                     configurações de debug e tasks
 ├── docs/protocol-v1.md          contrato NDJSON entre TUI e backend
@@ -104,7 +104,7 @@ PiCode/
 │   ├── Core/                 abstrações, orquestrador, budget e políticas
 │   ├── Infrastructure/       Ollama, ferramentas e persistência (transcript + metadados)
 │   ├── Tui/                  Bun + OpenTUI (protocol/state/ui/telemetry + tests)
-│   ├── PiCode.csproj            projeto do backend
+│   ├── CorviCode.csproj            projeto do backend
 │   ├── Program.cs               composition root (delega ao PiRuntime)
 │   ├── appsettings.json         configuração padrão do host
 │   ├── Bridge/                  leitura/escrita NDJSON e despacho de comandos
@@ -121,19 +121,19 @@ PiCode/
 ├── Directory.Packages.props     versões centralizadas de pacotes
 ├── global.json                  versão fixa do .NET
 ├── .env.example                 modelo de configuração local
-├── PiCode.slnx                       solução .NET
+├── CorviCode.slnx                       solução .NET
 └── README.md
 ```
 
-`.picode/` (snapshots/transcripts), `artifacts/` (binários e logs), `node_modules/` e `BACKLOG.md` na raiz (rascunho local) são ignorados pelo Git. O backlog não está publicado no estado atual do repositório; o contrato técnico ativo está documentado em `docs/protocol-v1.md`.
+`.corvicode/` (snapshots/transcripts), `artifacts/` (binários e logs), `node_modules/` e `BACKLOG.md` na raiz (rascunho local) são ignorados pelo Git. O backlog não está publicado no estado atual do repositório; o contrato técnico ativo está documentado em `docs/protocol-v1.md`.
 
 ## Versões publicadas e executável
 
-A versão portátil mais recente para Windows está disponível na [página de releases](https://github.com/PietroRodrigues/PiCode/releases/latest). O pacote contém o backend e os arquivos necessários para iniciar a aplicação; o Ollama e o modelo de linguagem continuam sendo dependências externas.
+A versão portátil mais recente para Windows está disponível na [página de releases](https://github.com/PietroRodrigues/CorviCode/releases/latest). O pacote contém o backend e os arquivos necessários para iniciar a aplicação; o Ollama e o modelo de linguagem continuam sendo dependências externas.
 
 ### Instalação como CLI global (Windows)
 
-O instalador (`PiCode-setup-<versão>-win-x64.exe`) instala em `%LOCALAPPDATA%\Programs\PiCode` e adiciona essa pasta ao `PATH` do usuário; a desinstalação remove a entrada. Para instalar diretamente o build gerado por `build-release.cmd` (`dist/win-x64`):
+O instalador (`CorviCode-setup-<versão>-win-x64.exe`) instala em `%LOCALAPPDATA%\Programs\CorviCode` e adiciona essa pasta ao `PATH` do usuário; a desinstalação remove a entrada. Para instalar diretamente o build gerado por `build-release.cmd` (`dist/win-x64`):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
@@ -142,7 +142,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
 Depois, em uma **nova** janela do `cmd.exe`, PowerShell ou Windows Terminal, abra o agente de qualquer pasta digitando:
 
 ```cmd
-picode
+corvicode
 ```
 
 O diretório atual do terminal é usado como workspace (`PI_WORKSPACE`), sem mudar o `cwd`. Antes de abrir a TUI, `bootstrap-ollama.ps1` garante o Ollama e o modelo padrão `qwen3.5:4b` (ou `$env:PI_MODEL`), baixando-o se necessário; configure `$env:OLLAMA_BASE_URL` para outro host.
@@ -153,7 +153,7 @@ Depois de enviar os arquivos para docs/media/, remova somente os delimitadores H
 -->
 <!--
 <p align="center">
-  <img src="docs/media/picode-release.png" alt="Captura da versão publicada do PiCode" width="680">
+  <img src="docs/media/corvicode-release.png" alt="Captura da versão publicada do CorviCode" width="680">
 </p>
 -->
 
@@ -169,15 +169,15 @@ Depois de enviar os arquivos para docs/media/, remova somente os delimitadores H
 ## Primeira execução
 
 ```powershell
-# 1. Instale o modelo padrão no Ollama (o bootstrap também faz isso automaticamente ao abrir o PiCode)
+# 1. Instale o modelo padrão no Ollama (o bootstrap também faz isso automaticamente ao abrir o CorviCode)
 ollama pull qwen3.5:4b
 
 # 2. (Opcional) copie a configuração e ajuste o que precisar
 Copy-Item .env.example .env
 
 # 3. Compile e inicie tudo
-dotnet build PiCode.slnx --configuration Debug
-dotnet run --project src/PiCode.csproj
+dotnet build CorviCode.slnx --configuration Debug
+dotnet run --project src/CorviCode.csproj
 ```
 
 Se a TUI não estiver com as dependências instaladas, o supervisor roda `bun install --frozen-lockfile` automaticamente. Saia com `/sair` ou `/exit`: TUI e backend são encerrados; o Ollama continua aberto para a próxima execução, a menos que `OLLAMA_STOP_ON_EXIT=1`.
@@ -186,7 +186,7 @@ Para validar o ambiente sem abrir o terminal:
 
 ```powershell
 $env:PI_SKIP_TUI = '1'
-dotnet run --project src/PiCode.csproj
+dotnet run --project src/CorviCode.csproj
 ```
 
 > **Tool calling:** o padrão `qwen3.5:4b` pertence à família `qwen3`, detectada como compatível com ferramentas. Outro exemplo: `PI_MODEL=qwen3-6b-iq2-local`.
@@ -194,10 +194,10 @@ dotnet run --project src/PiCode.csproj
 ## Como funciona em execução
 
 ```text
-dotnet run --project src/PiCode.csproj
+dotnet run --project src/CorviCode.csproj
   └─> PiRuntime (supervise)
         └─> TuiProcessSupervisor
-              ├─> PiCode --serve (loopback, endpoint em host.json)
+              ├─> CorviCode --serve (loopback, endpoint em host.json)
               └─> bun run src/index.ts (PI_HOST_ENDPOINT)
                     └─> NDJSON v1 (socket) ──> TUI
 ```
@@ -215,10 +215,10 @@ As configurações em `.vscode/launch.json` abrem a sessão em uma **janela de t
 
 | Configuração (F5) | O que abre |
 |---|---|
-| **PiCode (Supervise)** | Janela externa com o supervisor, o serviço (`--serve`) e a TUI. |
-| **PiCode (Serve)** | Apenas o serviço NDJSON em loopback. |
+| **CorviCode (Supervise)** | Janela externa com o supervisor, o serviço (`--serve`) e a TUI. |
+| **CorviCode (Serve)** | Apenas o serviço NDJSON em loopback. |
 | **Tui (Attach)** | Apenas a TUI, conectada a um `PI_HOST_ENDPOINT` já publicado. |
-| **PiCode Full Stack** | Compound: serviço e TUI em janelas separadas. |
+| **CorviCode Full Stack** | Compound: serviço e TUI em janelas separadas. |
 
 - O `preLaunchTask` (`debug-prep`) compila e instala a TUI antes; breakpoints no backend continuam funcionando.
 - `Shift+F5` encerra a árvore de processos (Job Object do Windows) junto com a janela.
@@ -231,7 +231,7 @@ As configurações em `.vscode/launch.json` abrem a sessão em uma **janela de t
 
 ## Persistência estruturada
 
-Cada sessão tem seu próprio diretório em `.picode/sessions/<id>/`:
+Cada sessão tem seu próprio diretório em `.corvicode/sessions/<id>/`:
 
 | Arquivo | Conteúdo |
 |---|---|
@@ -295,7 +295,7 @@ Se você não tem o PowerShell 7 (`pwsh`), use `powershell -NoProfile -Execution
 O script exige working tree limpa e branch `main`/`master` sincronizada com o `origin`, roda os testes, gera o pacote portátil (sem instalador) e só então cria e envia a tag. O mesmo zip é anexado ao GitHub Release:
 
 ```text
-artifacts/release/PiCode-0.3.1-win-x64.zip
+artifacts/release/CorviCode-0.3.1-win-x64.zip
 ```
 
 Use `-SkipTests` ou `-SkipBuild` para pular etapas específicas. Para gerar apenas o pacote local:
@@ -320,8 +320,8 @@ O status atual pode ser acompanhado pelo badge no início deste documento. A exi
 
 ```powershell
 # Backend (.NET)
-dotnet build PiCode.slnx -c Debug
-dotnet test PiCode.slnx -c Debug
+dotnet build CorviCode.slnx -c Debug
+dotnet test CorviCode.slnx -c Debug
 
 # TUI (Bun)
 cd src/Tui

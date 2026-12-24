@@ -11,7 +11,7 @@ public class HostConfigurationLoaderTests
     [Fact]
     public void LogPath_VariavelAbsoluta_RespeitadaECriada()
     {
-        var alvo = Path.Combine(Path.GetTempPath(), "picode-test-log", "pi-host.log");
+        var alvo = Path.Combine(Path.GetTempPath(), "corvicode-test-log", "pi-host.log");
         if (Directory.Exists(Path.GetDirectoryName(alvo))) Directory.Delete(Path.GetDirectoryName(alvo)!, true);
 
         WithEnv("PI_HOST_LOG", alvo, () =>

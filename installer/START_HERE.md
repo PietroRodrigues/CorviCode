@@ -1,23 +1,23 @@
-# PiCode — primeiros passos
+# CorviCode — primeiros passos
 
 Este pacote já contém o backend .NET e o runtime do Bun. **Você não precisa instalar .NET nem Bun.**
 
-Você ainda precisa ter o **Ollama** instalado no computador, porque é ele que executa o modelo de IA. O PiCode não instala o Ollama.
+Você ainda precisa ter o **Ollama** instalado no computador, porque é ele que executa o modelo de IA. O CorviCode não instala o Ollama.
 
 Este guia vale tanto para o **zip portátil** quanto para o **instalador**.
 
 ## Como abrir
 
-**Zip portátil:** extraia o arquivo para uma pasta (por exemplo, `C:\PiCode`) e execute:
+**Zip portátil:** extraia o arquivo para uma pasta (por exemplo, `C:\CorviCode`) e execute:
 
 ```text
-PiCode.cmd
+CorviCode.cmd
 ```
 
-**Instalador:** use o atalho **PiCode** no Menu Iniciar (ou o atalho na área de trabalho, se você habilitou essa opção). Também é possível executar:
+**Instalador:** use o atalho **CorviCode** no Menu Iniciar (ou o atalho na área de trabalho, se você habilitou essa opção). Também é possível executar:
 
 ```text
-picode
+corvicode
 ```
 
 O diretório atual do terminal é usado como workspace.
@@ -25,7 +25,7 @@ O diretório atual do terminal é usado como workspace.
 ## Primeira execução
 
 1. Instale o Ollama: https://ollama.com/download
-2. Baixe o modelo padrão abrindo um terminal e executando (o `picode` também instala/inicia o Ollama e baixa o modelo automaticamente se faltarem):
+2. Baixe o modelo padrão abrindo um terminal e executando (o `corvicode` também instala/inicia o Ollama e baixa o modelo automaticamente se faltarem):
 
    ```powershell
    ollama pull qwen3.5:4b
@@ -43,13 +43,13 @@ PI_MODEL=qwen3-6b-iq2-local
 
 | Comando | Ação |
 |---|---|
-| `/sair` ou `/exit` | Encerra o PiCode. |
+| `/sair` ou `/exit` | Encerra o CorviCode. |
 | `Ctrl+P` | Foca o campo de texto. |
 | `Ctrl+L` | Limpa o contexto da conversa. |
 | `Ctrl+C` | Copia seleção ou cancela o turno; não encerra o programa. |
 | `Y` / `N` / `Esc` | Aprova ou nega uma ferramenta sensível. |
 
-Conversas ficam em `.picode/sessions/` dentro do diretório de trabalho (`PI_WORKSPACE`). Logs de diagnóstico ficam em `artifacts/debug/`.
+Conversas ficam em `.corvicode/sessions/` dentro do diretório de trabalho (`PI_WORKSPACE`). Logs de diagnóstico ficam em `artifacts/debug/`.
 
 ## Se algo aparecer estranho ao abrir
 
@@ -58,10 +58,10 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 ## Pasta da instalação ou extração
 
 ```text
-%LOCALAPPDATA%\PiCode\
-├── PiCode.cmd       launcher padrão (sobe serviço + TUI)
-├── PiCode-Service.cmd  inicia só o serviço local (--serve)
-├── PiCode-Attach.cmd   anexa TUI a serviço existente
+%LOCALAPPDATA%\CorviCode\
+├── CorviCode.cmd       launcher padrão (sobe serviço + TUI)
+├── CorviCode-Service.cmd  inicia só o serviço local (--serve)
+├── CorviCode-Attach.cmd   anexa TUI a serviço existente
 ├── backend\              backend .NET self-contained
 ├── runtime\              Bun
 ├── tui\                  interface compilada e dependências
@@ -74,9 +74,9 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 
 | Script | Uso |
 |---|---|
-| `PiCode.cmd` | Padrão: inicia o serviço local e a TUI supervisionada. |
-| `PiCode-Service.cmd` | Sobe apenas o serviço NDJSON em loopback (`--serve`). Útil para depuração ou anexar depois. |
-| `PiCode-Attach.cmd` | Inicia só a TUI conectando a um serviço já rodando (lê `PI_HOST_ENDPOINT`). |
+| `CorviCode.cmd` | Padrão: inicia o serviço local e a TUI supervisionada. |
+| `CorviCode-Service.cmd` | Sobe apenas o serviço NDJSON em loopback (`--serve`). Útil para depuração ou anexar depois. |
+| `CorviCode-Attach.cmd` | Inicia só a TUI conectando a um serviço já rodando (lê `PI_HOST_ENDPOINT`). |
 
 Para desinstalar o instalador, use **Adicionar ou remover programas** no Windows. No zip portátil, basta apagar a pasta extraída. Os logs gerados em `artifacts/` são removidos junto.
 

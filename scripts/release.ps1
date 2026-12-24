@@ -113,7 +113,7 @@ try {
 
     if (-not $SkipTests) {
         Write-Host "Executando testes .NET..."
-        & dotnet test (Join-Path $Root 'PiCode.slnx') --configuration Release
+        & dotnet test (Join-Path $Root 'CorviCode.slnx') --configuration Release
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet test falhou com codigo $LASTEXITCODE."
         }
@@ -170,7 +170,7 @@ try {
     Write-Host ""
     Write-Host "Release $tagName enviado. O GitHub Actions vai validar, empacotar e publicar o release."
     if (-not $SkipBuild) {
-        Write-Host "Pacote local: $(Join-Path $Root "artifacts\release\PiCode-$Version-win-x64.zip")"
+        Write-Host "Pacote local: $(Join-Path $Root "artifacts\release\CorviCode-$Version-win-x64.zip")"
     }
 } finally {
     Pop-Location

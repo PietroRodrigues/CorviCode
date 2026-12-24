@@ -18,15 +18,15 @@ export const ENV = {
 // Origem: caminhos relativos do repositório
 // Finalidade: diretórios e arquivos usados pela TUI.
 export const PATHS = {
-  solution: "PiCode.slnx",
+  solution: "CorviCode.slnx",
   globalJson: "global.json",
   tuiPackage: ["src", "Tui", "package.json"],
   gitHead: [".git", "HEAD"],
   artifacts: "artifacts",
   parentDirectory: "..",
   debugLogDir: ["artifacts", "debug"],
-  hostDll: ["artifacts", "bin", "PiCode", "debug", "PiCode.dll"],
-  serviceEndpoint: [".picode", "runtime", "host.json"],
+  hostDll: ["artifacts", "bin", "CorviCode", "debug", "CorviCode.dll"],
+  serviceEndpoint: [".corvicode", "runtime", "host.json"],
   logFiles: {
     host: "pi-host.log",
     tui: "pi-tui.log",

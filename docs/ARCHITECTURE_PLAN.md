@@ -1,4 +1,4 @@
-# PiCode — Plano de Arquitetura e Implementação (Revisão Consolidada)
+# CorviCode — Plano de Arquitetura e Implementação (Revisão Consolidada)
 
 > **Versão:** 2.0  
 > **Data:** 2026-12-05  
@@ -12,7 +12,7 @@
 ### 1.1 Estrutura de Pastas (Monorepo estilo OpenCode)
 
 ```
-PiCode/
+CorviCode/
 ├── src/
 │   ├── Contracts/           # ✅ EXISTENTE — Contratos NDJSON v1 (source of truth)
 │   │   ├── Constants/          # PiConstants (centralizado)
@@ -68,13 +68,13 @@ PiCode/
 │   └── protocol-v1.md          # Documentação do protocolo NDJSON
 │
 ├── Directory.Packages.props    # Centralized NuGet versions
-├── PiCode.sln
+├── CorviCode.sln
 └── global.json                 # .NET SDK version (11.x)
 ```
 
-### 1.2 Mapeamento OpenCode → PiCode
+### 1.2 Mapeamento OpenCode → CorviCode
 
-| OpenCode Package | PiCode Projeto/Namespace | Status |
+| OpenCode Package | CorviCode Projeto/Namespace | Status |
 |------------------|--------------------------|--------|
 | `@opencode/schema` | `Contracts` | ✅ Existe (expandir) |
 | `@opencode/protocol` | `Contracts.Protocol` | ✅ Existe |
@@ -506,13 +506,13 @@ CREATE VIRTUAL TABLE session_messages_fts USING fts5(
 
 ## 4. Funcionalidades OpenCode a Implementar (10 itens)
 
-| # | Funcionalidade | OpenCode Ref | PiCode Implementação |
+| # | Funcionalidade | OpenCode Ref | CorviCode Implementação |
 |---|----------------|--------------|----------------------|
 | 1 | **Inbox/Admission Pattern** | `SessionInbox`, `Session.prompt()` | `SessionInboxService`, `SessionService.AdmitPromptAsync()` |
 | 2 | **Event Sourcing Completo** | `Bus`, `SessionEvent`, `SessionStore` | `EventStore`, `SessionEvent` types, `EventBus` |
 | 3 | **Session Fork** | `Session.fork()`, `SessionFork` | `SessionService.ForkAsync()`, `SessionFork` model |
 | 4 | **Compaction Semântica** | `Session.compact()`, `CompactionMessage` | `SessionService.CompactAsync()`, `CompactionMessage`, LLM summary |
-| 5 | **Revert/Undo** | `Session.revert.stage/commit/clear` | `RevertService`, file snapshots em `.picode/snapshots/` |
+| 5 | **Revert/Undo** | `Session.revert.stage/commit/clear` | `RevertService`, file snapshots em `.corvicode/snapshots/` |
 | 6 | **Agents/Subagents** | `Agent` service, `Plan`/`Build` | `AgentService`, perfis: **Builder/Plane/Researcher** |
 | 7 | **Location/Project/Workspace** | `Location`, `Project`, `Workspace` | `LocationService`, `ProjectService`, `WorkspaceService` |
 | 8 | **Permissions Ruleset** | `Permission.Ruleset`, `PermissionPolicy` | `PermissionPolicy`, `PermissionRuleset`, per-tool/action/path |
@@ -583,7 +583,7 @@ CREATE VIRTUAL TABLE session_messages_fts USING fts5(
 
 | Item | Descrição | Backlog Ref | Entregável |
 |------|-----------|-------------|------------|
-| 3.1 | `AgentService` — CRUD de agentes, perfis **Builder/Plane/Researcher** (nomes oficiais PiCode) | 70, 71 | 3 perfis configuráveis |
+| 3.1 | `AgentService` — CRUD de agentes, perfis **Builder/Plane/Researcher** (nomes oficiais CorviCode) | 70, 71 | 3 perfis configuráveis |
 | 3.2 | `AgentProfile` — `instructions`, `allowedTools[]`, `permissions`, `mode` (primary/subagent) | 70 | Perfis ricos |
 | 3.3 | `PermissionPolicy` baseado em `PermissionRuleset` (tool/action/path, allow/ask/deny) | 29, 67 | Política granular |
 | 3.4 | `LocationService` + `ProjectService` — resolve `LocationRef` → `ProjectId`, `WorkspaceService` para worktrees | 84 | Hierarquia Location/Project |
@@ -605,7 +605,7 @@ CREATE VIRTUAL TABLE session_messages_fts USING fts5(
 |------|-----------|-------------|------------|
 | 4.1 | `SessionService.RunShellAsync(command)` — executa via `ProcessJob`, stream output, gera `ShellMessage` | 13, 34, 89 | Shell com streaming |
 | 4.2 | Tool streaming output (progresso de ferramentas) | 34 | Output incremental |
-| 4.3 | `SkillService` — descobre `SKILL.md` em `.picode/skills/` e projeto, carrega sob demanda | 81 | Skills funcionais |
+| 4.3 | `SkillService` — descobre `SKILL.md` em `.corvicode/skills/` e projeto, carrega sob demanda | 81 | Skills funcionais |
 | 4.4 | `SessionService.ActivateSkillAsync(skillId)` — injeta conteúdo na inbox como synthetic | 81 | Skill no loop |
 | 4.5 | `McpClient` (C# SDK oficial) — stdio transport, descoberta de tools, adapter para `IAgentTool` | 23 | MCP local cliente |
 | 4.6 | Ferramentas Git: `git_status`, `git_diff`, `git_log` (read-only) | 74 | Contexto Git |
@@ -736,15 +736,15 @@ CREATE VIRTUAL TABLE session_messages_fts USING fts5(
 
 ---
 
-## 7. Agentes PiCode — Nomes Oficiais e Perfis
+## 7. Agentes CorviCode — Nomes Oficiais e Perfis
 
-| Perfil OpenCode | **Perfil PiCode (Oficial)** | Descrição | Ferramentas Permitidas | Permissões Padrão |
+| Perfil OpenCode | **Perfil CorviCode (Oficial)** | Descrição | Ferramentas Permitidas | Permissões Padrão |
 |-----------------|----------------------------|-----------|------------------------|-------------------|
 | `build` | **Builder** | Executa tarefas de desenvolvimento completas | Todas (`*`) | `read: allow`, `write: ask`, `shell: ask` |
 | `plan` | **Plane** | Explora, analisa, planeja — **sem escrita** | `read_file`, `list_directory`, `search_code`, `glob_files`, `git_status`, `git_diff` | `read: allow`, `write: deny`, `shell: deny` |
 | `general` (subagent) | **Researcher** (subagent) | Delegação para pesquisa profunda isolada | Configurável (herda do pai) | Herda do pai, nunca amplia |
 
-**Configuração (`.picode/agents.json`):**
+**Configuração (`.corvicode/agents.json`):**
 ```json
 {
   "agents": [
@@ -884,7 +884,7 @@ export const EVENT_TYPES = {
 
 ```bash
 # Build completo
-dotnet build PiCode.sln --configuration Release
+dotnet build CorviCode.sln --configuration Release
 
 # Testes
 dotnet test --filter "FullyQualifiedName~Core" --logger "console;verbosity=detailed"

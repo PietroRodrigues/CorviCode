@@ -26,7 +26,7 @@ public static partial class Constants
         public const int MaxOutputCharacters = Limits.MaxOutputCharacters;
         public const int ShellTimeoutSeconds = Timeouts.ShellSeconds;
         public const bool AllowShell = false;
-        public const string SessionDirectory = ".picode/sessions";
+        public const string SessionDirectory = ".corvicode/sessions";
         public const int DecisionTimeoutSeconds = Timeouts.DecisionSeconds;
         public const int ExecutionTimeoutSeconds = Timeouts.ExecutionSeconds;
         public const string ServiceHost = "127.0.0.1";
@@ -69,8 +69,8 @@ public static partial class Constants
         public const string ServiceLogFileName = "pi-service.log";
         public const string SupervisorLogFileName = "pi-supervisor.log";
         public const string OllamaLogFileName = "ollama.log";
-        public const string HarnessDllFileName = "PiCode.dll";
-        public const string HarnessFolderName = ".picode";
+        public const string HarnessDllFileName = "CorviCode.dll";
+        public const string HarnessFolderName = ".corvicode";
         public const string RuntimeFolderName = "runtime";
         public const string ServiceEndpointFileName = "host.json";
         public const string ServiceEndpointLockSuffix = ".lock";

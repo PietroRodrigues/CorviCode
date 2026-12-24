@@ -91,9 +91,9 @@ id_rsa*
 *.mp3
 
 # ============================================================
-# Estado local e documentos de trabalho do PiCode
+# Estado local e documentos de trabalho do CorviCode
 # ============================================================
-.picode/
+.corvicode/
 BACKLOG.md
 docs/BACKLOG.md
 

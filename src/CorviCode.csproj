@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RootNamespace>PiCode</RootNamespace>
-    <AssemblyName>PiCode</AssemblyName>
+    <RootNamespace>CorviCode</RootNamespace>
+    <AssemblyName>CorviCode</AssemblyName>
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
 

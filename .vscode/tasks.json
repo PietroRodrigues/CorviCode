@@ -22,7 +22,7 @@
       "command": "dotnet",
       "args": [
         "build",
-        "${workspaceFolder}/PiCode.slnx",
+        "${workspaceFolder}/CorviCode.slnx",
         "--configuration",
         "Debug"
       ],
@@ -43,7 +43,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "${workspaceFolder}/PiCode.slnx",
+        "${workspaceFolder}/CorviCode.slnx",
         "--configuration",
         "Debug"
       ],

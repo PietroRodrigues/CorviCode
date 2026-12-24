@@ -7,9 +7,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $debugDirectory = [IO.Path]::GetFullPath(
-    (Join-Path $WorkspaceRoot 'artifacts\bin\PiCode\debug'))
-$debugExecutable = Join-Path $debugDirectory 'PiCode.exe'
-$debugAssembly = Join-Path $debugDirectory 'PiCode.dll'
+    (Join-Path $WorkspaceRoot 'artifacts\bin\CorviCode\debug'))
+$debugExecutable = Join-Path $debugDirectory 'CorviCode.exe'
+$debugAssembly = Join-Path $debugDirectory 'CorviCode.dll'
 
 function Test-DebugProcess {
     param(
@@ -42,12 +42,12 @@ function Test-DebugProcess {
 }
 
 $processes = @(
-    Get-CimInstance Win32_Process -Filter "Name = 'PiCode.exe' OR Name = 'dotnet.exe'" |
+    Get-CimInstance Win32_Process -Filter "Name = 'CorviCode.exe' OR Name = 'dotnet.exe'" |
         Where-Object { Test-DebugProcess $_ }
 )
 
 if ($processes.Count -eq 0) {
-    Write-Host 'Nenhuma instancia Debug anterior do PiCode encontrada.'
+    Write-Host 'Nenhuma instancia Debug anterior do CorviCode encontrada.'
     exit 0
 }
 

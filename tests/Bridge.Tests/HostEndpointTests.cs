@@ -184,7 +184,7 @@ public class HostEndpointTests
     {
         private readonly string _root = System.IO.Path.Combine(
             System.IO.Path.GetTempPath(),
-            "picode-endpoint-tests",
+            "corvicode-endpoint-tests",
             Guid.NewGuid().ToString("N"));
 
         public string Workspace => _root;

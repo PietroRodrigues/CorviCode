@@ -2,10 +2,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "PiCode (Supervise)",
+      "name": "CorviCode (Supervise)",
       "type": "coreclr",
       "request": "launch",
-      "program": "${workspaceFolder}/artifacts/bin/PiCode/debug/PiCode.dll",
+      "program": "${workspaceFolder}/artifacts/bin/CorviCode/debug/CorviCode.dll",
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "stopAtEntry": false,
@@ -15,10 +15,10 @@
       }
     },
     {
-      "name": "PiCode (Serve)",
+      "name": "CorviCode (Serve)",
       "type": "coreclr",
       "request": "launch",
-      "program": "${workspaceFolder}/artifacts/bin/PiCode/debug/PiCode.dll",
+      "program": "${workspaceFolder}/artifacts/bin/CorviCode/debug/CorviCode.dll",
       "args": ["--serve"],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
@@ -42,7 +42,7 @@
       "stopAtEntry": false,
       "env": {
         "PI_WORKSPACE": "${workspaceFolder}",
-        "PI_HOST_ENDPOINT": ".picode/runtime/host.json",
+        "PI_HOST_ENDPOINT": ".corvicode/runtime/host.json",
         "PI_DEBUG": "1"
       }
     },
@@ -67,9 +67,9 @@
   ],
   "compounds": [
     {
-      "name": "PiCode Full Stack",
+      "name": "CorviCode Full Stack",
       "configurations": [
-        "PiCode (Serve)",
+        "CorviCode (Serve)",
         "Tui (Attach)"
       ],
       "stopAll": true

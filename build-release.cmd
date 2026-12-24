@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 :: ============================================================================
-:: PiCode - Build Release para Windows (win-x64)
+:: CorviCode - Build Release para Windows (win-x64)
 :: Gera o pacote de distribuição em dist/win-x64/
 :: ============================================================================
 
@@ -16,7 +16,7 @@ set "TUI_SOURCE=%ROOT%\src\Tui"
 set "VERSION=1.0.0"
 
 echo ============================================================================
-echo PiCode Release Build - win-x64
+echo CorviCode Release Build - win-x64
 echo ============================================================================
 echo Root: %ROOT%
 echo Dist: %DIST_DIR%
@@ -38,7 +38,7 @@ if exist "%DIST_DIR%" (
 :: ----------------------------------------------------------------------------
 echo.
 echo [2/6] Publicando backend .NET (win-x64, self-contained)... 
-dotnet publish "%ROOT%\src\PiCode.csproj" ^
+dotnet publish "%ROOT%\src\CorviCode.csproj" ^
     --configuration Release ^
     --runtime win-x64 ^
     --self-contained true ^
@@ -116,42 +116,42 @@ if defined BUN_PATH (
 echo.
 echo [6/6] Criando scripts de inicializacao...
 
-:: PiCode.cmd - Inicia TUI + Backend (modo normal)
+:: CorviCode.cmd - Inicia TUI + Backend (modo normal)
 (
     echo @echo off
     echo setlocal
-    echo set "PI_BACKEND_DLL=%%~dp0backend\PiCode.exe"
+    echo set "PI_BACKEND_DLL=%%~dp0backend\CorviCode.exe"
     echo set "PI_HOST_LOG=%%~dp0artifacts\debug\pi-host.log"
     echo if not defined PI_WORKSPACE set "PI_WORKSPACE=%%CD%%"
     echo powershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0bootstrap-ollama.ps1"
     echo if errorlevel 1 exit /b 1
     echo "%%~dp0runtime\bun.exe" "%%~dp0tui\dist\index.js" %%*
     echo endlocal
-) > "%DIST_DIR%\PiCode.cmd"
+) > "%DIST_DIR%\CorviCode.cmd"
 
-:: PiCode-Service.cmd - Inicia apenas o backend (--serve)
+:: CorviCode-Service.cmd - Inicia apenas o backend (--serve)
 (
     echo @echo off
     echo setlocal
-    echo set "PI_BACKEND_DLL=%%~dp0backend\PiCode.exe"
+    echo set "PI_BACKEND_DLL=%%~dp0backend\CorviCode.exe"
     echo set "PI_HOST_LOG=%%~dp0artifacts\debug\pi-host.log"
     echo if not defined PI_WORKSPACE set "PI_WORKSPACE=%%CD%%"
     echo powershell -NoProfile -ExecutionPolicy Bypass -File "%%~dp0bootstrap-ollama.ps1"
     echo if errorlevel 1 exit /b 1
-    echo "%%~dp0backend\PiCode.exe" --serve
+    echo "%%~dp0backend\CorviCode.exe" --serve
     echo endlocal
-) > "%DIST_DIR%\PiCode-Service.cmd"
+) > "%DIST_DIR%\CorviCode-Service.cmd"
 
-:: PiCode-Attach.cmd - Anexa TUI a backend ja rodando
+:: CorviCode-Attach.cmd - Anexa TUI a backend ja rodando
 (
     echo @echo off
     echo setlocal
-    echo set "PI_BACKEND_DLL=%%~dp0backend\PiCode.exe"
+    echo set "PI_BACKEND_DLL=%%~dp0backend\CorviCode.exe"
     echo set "PI_HOST_LOG=%%~dp0artifacts\debug\pi-host.log"
     echo if not defined PI_WORKSPACE set "PI_WORKSPACE=%%CD%%"
     echo "%%~dp0runtime\bun.exe" "%%~dp0tui\dist\index.js" %%*
     echo endlocal
-) > "%DIST_DIR%\PiCode-Attach.cmd"
+) > "%DIST_DIR%\CorviCode-Attach.cmd"
 
 :: Copiar bootstrap e documentacao
 copy /Y "%ROOT%\bootstrap-ollama.ps1" "%DIST_DIR%\bootstrap-ollama.ps1" >nul
@@ -173,7 +173,7 @@ echo Pacote de distribuicao: %DIST_DIR%
 echo.
 echo Estrutura:
 echo   %DIST_DIR%\
-echo   ^|-- backend\          (PiCode.exe self-contained)
+echo   ^|-- backend\          (CorviCode.exe self-contained)
 echo   ^|-- tui\
 echo   ^|   ^|-- dist\         (index.js + assets compilados)
 echo   ^|   ^|-- node_modules\ (dependencias Bun)
@@ -181,26 +181,26 @@ echo   ^|   ^|-- package.json
 echo   ^|   ^|-- bun.lock
 echo   ^|-- runtime\
 echo   ^|   ^|-- bun.exe       (runtime Bun)
-echo   ^|-- PiCode.cmd         (inicia TUI + Backend)
+echo   ^|-- CorviCode.cmd         (inicia TUI + Backend)
 echo   ^|-- bootstrap-ollama.ps1 (garante Ollama e modelo)
-echo   ^|-- PiCode-Service.cmd (inicia apenas backend --serve)
-echo   ^|-- PiCode-Attach.cmd  (anexa TUI a backend existente)
+echo   ^|-- CorviCode-Service.cmd (inicia apenas backend --serve)
+echo   ^|-- CorviCode-Attach.cmd  (anexa TUI a backend existente)
 echo   ^|-- README.md
 echo   ^|-- START_HERE.md
 echo   ^|-- THIRD_PARTY_NOTICES.md
 echo.
 echo Para distribuir: compacte a pasta %DIST_DIR% ou copie-a inteira.
-echo O usuario final executa PiCode.cmd
+echo O usuario final executa CorviCode.cmd
 echo ============================================================================
 
 :: Validacao basica: verificar se o executavel principal existe
-if exist "%BACKEND_DIR%\PiCode.exe" (
+if exist "%BACKEND_DIR%\CorviCode.exe" (
     echo.
-    for %%A in ("%BACKEND_DIR%\PiCode.exe") do set "EXE_SIZE=%%~zA"
-    echo Validacao: PiCode.exe encontrado (!EXE_SIZE! bytes^)
+    for %%A in ("%BACKEND_DIR%\CorviCode.exe") do set "EXE_SIZE=%%~zA"
+    echo Validacao: CorviCode.exe encontrado (!EXE_SIZE! bytes^)
 ) else (
     echo.
-    echo AVISO: PiCode.exe NAO encontrado em %BACKEND_DIR%!
+    echo AVISO: CorviCode.exe NAO encontrado em %BACKEND_DIR%!
     exit /b 1
 )
 

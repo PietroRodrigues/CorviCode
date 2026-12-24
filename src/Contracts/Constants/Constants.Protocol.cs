@@ -231,7 +231,7 @@ public static partial class Constants
         public const string BridgeTransportStdio = "stdio";
         public const string ServeFlag = "--serve";
         public const string InspectorFlagPrefix = "--inspect=";
-        public const string HostLogPrefix = "[PiCode] ";
+        public const string HostLogPrefix = "[CorviCode] ";
         public const string UnknownBranch = "—";
         public const string NotSetValue = "<não definido>";
         public const string AttemptsSeparator = "; ";

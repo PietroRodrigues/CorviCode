@@ -27,7 +27,7 @@ describe("telemetria em arquivo", () => {
     const root = findRepoRoot()
 
     expect(existsSync(join(root, "global.json"))).toBe(true)
-    expect(existsSync(join(root, "PiCode.slnx"))).toBe(true)
+    expect(existsSync(join(root, "CorviCode.slnx"))).toBe(true)
     expect(existsSync(join(root, "src", "Tui", "package.json"))).toBe(true)
   })
 

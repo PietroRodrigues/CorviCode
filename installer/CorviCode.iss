@@ -1,11 +1,11 @@
-#define AppName "PiCode"
-#define AppPublisher "PiCode"
+#define AppName "CorviCode"
+#define AppPublisher "CorviCode"
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 
-#define AppExeName "PiCode.cmd"
+#define AppExeName "CorviCode.cmd"
 
 [Setup]
 AppId={{6D3F9A10-7C42-4E8B-9A5D-2F1B0C3E4D56}
@@ -24,7 +24,7 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir=installer
-OutputBaseFilename=PiCode-setup-{#AppVersion}-win-x64
+OutputBaseFilename=CorviCode-setup-{#AppVersion}-win-x64
 UninstallDisplayIcon={app}\runtime\bun.exe
 
 [Languages]
@@ -40,9 +40,9 @@ Source: "payload\tui\dist\*"; DestDir: "{app}\tui\dist"; Flags: ignoreversion re
 Source: "payload\tui\node_modules\*"; DestDir: "{app}\tui\node_modules"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "payload\tui\package.json"; DestDir: "{app}\tui"; Flags: ignoreversion
 Source: "payload\tui\bun.lock"; DestDir: "{app}\tui"; Flags: ignoreversion
-Source: "payload\PiCode.cmd"; DestDir: "{app}"; Flags: ignoreversion
-Source: "payload\PiCode-Service.cmd"; DestDir: "{app}"; Flags: ignoreversion
-Source: "payload\PiCode-Attach.cmd"; DestDir: "{app}"; Flags: ignoreversion
+Source: "payload\CorviCode.cmd"; DestDir: "{app}"; Flags: ignoreversion
+Source: "payload\CorviCode-Service.cmd"; DestDir: "{app}"; Flags: ignoreversion
+Source: "payload\CorviCode-Attach.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\bootstrap-ollama.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\START_HERE.md"; DestDir: "{app}"; Flags: ignoreversion

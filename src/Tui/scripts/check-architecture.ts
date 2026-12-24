@@ -6,7 +6,7 @@ import { join } from "node:path"
 const root = join(import.meta.dir, "..", "..", "..")
 
 const required = [
-  "PiCode.slnx",
+  "CorviCode.slnx",
   "docs/protocol-v1.md",
   ".env.example",
   ".gitattributes",
@@ -40,7 +40,7 @@ const required = [
   "src/Infrastructure/Persistence/TranscriptStore.cs",
   "src/Infrastructure/Persistence/SqliteSessionRepository.cs",
   "src/Infrastructure/Persistence/MigrationRunner.cs",
-  "src/PiCode.csproj",
+  "src/CorviCode.csproj",
   "src/Program.cs",
   "src/appsettings.json",
   "src/Bridge/NdjsonReader.cs",

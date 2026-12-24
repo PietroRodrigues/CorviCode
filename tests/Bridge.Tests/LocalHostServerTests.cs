@@ -468,7 +468,7 @@ public class LocalHostServerTests
     {
         public string Root { get; } = Path.Combine(
             Path.GetTempPath(),
-            "picode-server-tests",
+            "corvicode-server-tests",
             Guid.NewGuid().ToString("N"));
 
         public void Dispose()

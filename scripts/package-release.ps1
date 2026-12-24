@@ -54,7 +54,7 @@ New-Item -ItemType Directory -Path $backendDir, $runtimeDir, $tuiDir -Force | Ou
 New-Item -ItemType Directory -Path (Join-Path $tuiDir "dist") -Force | Out-Null
 
 Write-Host "Publicando backend win-x64 self-contained..."
-dotnet publish (Join-Path $Root "src\PiCode.csproj") `
+dotnet publish (Join-Path $Root "src\CorviCode.csproj") `
     --configuration Release `
     --runtime win-x64 `
     --self-contained true `
@@ -101,7 +101,7 @@ Copy-Item -Path (Join-Path $Root "installer\THIRD_PARTY_NOTICES.md") -Destinatio
 $launcher = @'
 @echo off
 setlocal
-set "PI_BACKEND_DLL=%~dp0backend\PiCode.exe"
+set "PI_BACKEND_DLL=%~dp0backend\CorviCode.exe"
 set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
 if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
@@ -109,31 +109,31 @@ if errorlevel 1 exit /b 1
 "%~dp0runtime\bun.exe" "%~dp0tui\dist\index.js" %*
 endlocal
 '@
-Set-Content -LiteralPath (Join-Path $payload "PiCode.cmd") -Value $launcher -Encoding ascii
+Set-Content -LiteralPath (Join-Path $payload "CorviCode.cmd") -Value $launcher -Encoding ascii
 
 $launcherService = @'
 @echo off
 setlocal
-set "PI_BACKEND_DLL=%~dp0backend\PiCode.exe"
+set "PI_BACKEND_DLL=%~dp0backend\CorviCode.exe"
 set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
 if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
 if errorlevel 1 exit /b 1
-"%~dp0backend\PiCode.exe" --serve
+"%~dp0backend\CorviCode.exe" --serve
 endlocal
 '@
-Set-Content -LiteralPath (Join-Path $payload "PiCode-Service.cmd") -Value $launcherService -Encoding ascii
+Set-Content -LiteralPath (Join-Path $payload "CorviCode-Service.cmd") -Value $launcherService -Encoding ascii
 
 $launcherAttach = @'
 @echo off
 setlocal
-set "PI_BACKEND_DLL=%~dp0backend\PiCode.exe"
+set "PI_BACKEND_DLL=%~dp0backend\CorviCode.exe"
 set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
 if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
 "%~dp0runtime\bun.exe" "%~dp0tui\dist\index.js" %*
 endlocal
 '@
-Set-Content -LiteralPath (Join-Path $payload "PiCode-Attach.cmd") -Value $launcherAttach -Encoding ascii
+Set-Content -LiteralPath (Join-Path $payload "CorviCode-Attach.cmd") -Value $launcherAttach -Encoding ascii
 
 if (-not $SkipInstaller) {
     $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
@@ -146,12 +146,12 @@ if (-not $SkipInstaller) {
         }
     }
 
-    Copy-Item -Path (Join-Path $Root "installer\PiCode.iss") -Destination (Join-Path $fullOutput "PiCode.iss") -Force
+    Copy-Item -Path (Join-Path $Root "installer\CorviCode.iss") -Destination (Join-Path $fullOutput "CorviCode.iss") -Force
 
     $previous = Get-Location
     try {
         Set-Location $fullOutput
-        & $iscc "/DAppVersion=$Version" "PiCode.iss"
+        & $iscc "/DAppVersion=$Version" "CorviCode.iss"
         if ($LASTEXITCODE -ne 0) {
             throw "ISCC falhou com código $LASTEXITCODE"
         }
@@ -159,7 +159,7 @@ if (-not $SkipInstaller) {
         Set-Location $previous
     }
 
-    $installerName = "PiCode-setup-$Version-win-x64.exe"
+    $installerName = "CorviCode-setup-$Version-win-x64.exe"
     $installerPath = Join-Path (Join-Path $fullOutput "installer") $installerName
     $installer = Get-Item -LiteralPath $installerPath -ErrorAction SilentlyContinue
     if (-not $installer) {
@@ -170,7 +170,7 @@ if (-not $SkipInstaller) {
 }
 
 if ($Zip) {
-    $zipName = "PiCode-$Version-win-x64.zip"
+    $zipName = "CorviCode-$Version-win-x64.zip"
     $zipPath = Join-Path $fullOutput $zipName
 
     if (Test-Path -LiteralPath $zipPath) {

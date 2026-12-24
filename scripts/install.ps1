@@ -1,12 +1,12 @@
-# Installs the portable build from dist/win-x64 into %LOCALAPPDATA%\Programs\PiCode
+# Installs the portable build from dist/win-x64 into %LOCALAPPDATA%\Programs\CorviCode
 # and adds that folder to the user PATH (HKCU\Environment) without duplicates.
 $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Source = Join-Path $Root 'dist\win-x64'
-$Target = Join-Path $env:LOCALAPPDATA 'Programs\PiCode'
+$Target = Join-Path $env:LOCALAPPDATA 'Programs\CorviCode'
 
-if (-not (Test-Path -LiteralPath (Join-Path $Source 'PiCode.cmd'))) {
+if (-not (Test-Path -LiteralPath (Join-Path $Source 'CorviCode.cmd'))) {
     throw "Build not found in $Source. Run build-release.cmd before installing."
 }
 
@@ -33,14 +33,14 @@ if (-not $exists) {
 
     # Notify open windows to reload the environment; new windows read HKCU directly.
     try {
-        Add-Type -Namespace PiCode.Install -Name EnvironmentNotifier -MemberDefinition @'
+        Add-Type -Namespace CorviCode.Install -Name EnvironmentNotifier -MemberDefinition @'
 [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
 public static extern IntPtr SendMessageTimeout(
     IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam,
     uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
 '@
         $result = [UIntPtr]::Zero
-        [void][PiCode.Install.EnvironmentNotifier]::SendMessageTimeout(
+        [void][CorviCode.Install.EnvironmentNotifier]::SendMessageTimeout(
             [IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'Environment', 0x0002, 5000, [ref]$result)
     } catch {
         Write-Warning "Could not notify PATH update: $($_.Exception.Message)"
@@ -50,5 +50,5 @@ public static extern IntPtr SendMessageTimeout(
     Write-Host "User PATH already contains: $Target"
 }
 
-Write-Host "PiCode installed in: $Target"
-Write-Host "Open a new terminal window and run 'picode' from any folder."
+Write-Host "CorviCode installed in: $Target"
+Write-Host "Open a new terminal window and run 'corvicode' from any folder."
