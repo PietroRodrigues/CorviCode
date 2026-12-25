@@ -58,12 +58,18 @@ public sealed class OllamaProvider(
         }
     }
 
-    public async Task<string> SendAsync(string prompt, CancellationToken cancellationToken = default)
+    public Task<string> SendAsync(string prompt, CancellationToken cancellationToken = default) =>
+        SendAsync(prompt, null, cancellationToken);
+
+    public async Task<string> SendAsync(
+        string prompt,
+        string? model,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
 
         using var timeout = CreateTimeout(cancellationToken);
-        using var response = await PostAsync(prompt, stream: false, timeout.Token);
+        using var response = await PostAsync(prompt, stream: false, model, timeout.Token);
 
         var body = await response.Content.ReadAsStringAsync(timeout.Token);
         EnsureSuccess(response, body);
@@ -71,14 +77,20 @@ public sealed class OllamaProvider(
         return OllamaResponseParser.Parse(body);
     }
 
+    public IAsyncEnumerable<LlmChunk> StreamAsync(
+        string prompt,
+        CancellationToken cancellationToken = default) =>
+        StreamAsync(prompt, null, cancellationToken);
+
     public async IAsyncEnumerable<LlmChunk> StreamAsync(
         string prompt,
+        string? model,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
 
         using var initial = CreateTimeout(cancellationToken);
-        using var request = BuildRequest(prompt, stream: true);
+        using var request = BuildRequest(prompt, stream: true, model);
 
         HttpResponseMessage response;
         try
@@ -135,16 +147,23 @@ public sealed class OllamaProvider(
         }
     }
 
+    public IAsyncEnumerable<LlmResponseChunk> StreamAsync(
+        IReadOnlyList<LlmMessage> messages,
+        IReadOnlyList<LlmToolDefinition> tools,
+        CancellationToken cancellationToken = default) =>
+        StreamAsync(messages, tools, null, cancellationToken);
+
     public async IAsyncEnumerable<LlmResponseChunk> StreamAsync(
         IReadOnlyList<LlmMessage> messages,
         IReadOnlyList<LlmToolDefinition> tools,
+        string? model,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(messages);
         ArgumentNullException.ThrowIfNull(tools);
 
         using var initial = CreateTimeout(cancellationToken);
-        using var request = BuildChatRequest(messages, tools);
+        using var request = BuildChatRequest(messages, tools, model);
 
         HttpResponseMessage response;
         try
@@ -209,9 +228,13 @@ public sealed class OllamaProvider(
         return source;
     }
 
-    private async Task<HttpResponseMessage> PostAsync(string prompt, bool stream, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> PostAsync(
+        string prompt,
+        bool stream,
+        string? model,
+        CancellationToken cancellationToken)
     {
-        using var request = BuildRequest(prompt, stream);
+        using var request = BuildRequest(prompt, stream, model);
 
         try
         {
@@ -227,32 +250,38 @@ public sealed class OllamaProvider(
         }
     }
 
-    private HttpRequestMessage BuildRequest(string prompt, bool stream) =>
+    private HttpRequestMessage BuildRequest(string prompt, bool stream, string? model) =>
         new(HttpMethod.Post, Constants.Endpoints.Generate)
         {
             Content = JsonContent.Create(new
             {
-                model = settings.Model,
+                model = ResolveModel(model),
                 prompt,
                 stream,
-                think = false
+                think = false,
+                options = new { num_ctx = settings.NumCtx }
             }, options: Json)
         };
 
     private HttpRequestMessage BuildChatRequest(
         IReadOnlyList<LlmMessage> messages,
-        IReadOnlyList<LlmToolDefinition> tools) =>
+        IReadOnlyList<LlmToolDefinition> tools,
+        string? model) =>
         new(HttpMethod.Post, Constants.Endpoints.Chat)
         {
             Content = JsonContent.Create(new
             {
-                model = settings.Model,
+                model = ResolveModel(model),
                 stream = true,
                 think = false,
+                options = new { num_ctx = settings.NumCtx },
                 messages = messages.Select(BuildChatMessage).ToArray(),
                 tools = tools.Select(BuildToolDefinition).ToArray()
             }, options: Json)
         };
+
+    private string ResolveModel(string? model) =>
+        string.IsNullOrWhiteSpace(model) ? settings.Model : model;
 
     private static Dictionary<string, object?> BuildChatMessage(LlmMessage message)
     {

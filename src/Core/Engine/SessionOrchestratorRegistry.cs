@@ -43,6 +43,21 @@ public sealed class SessionOrchestratorRegistry(
         }
     }
 
+    public string DefaultModel => template.Model;
+
+    public string? TryGetActiveModel(string? sessionId)
+    {
+        if (!string.IsNullOrWhiteSpace(sessionId) &&
+            _agents.TryGetValue(sessionId, out var agent) &&
+            agent.IsValueCreated &&
+            agent.Value.IsCompletedSuccessfully)
+        {
+            return agent.Value.Result.Model;
+        }
+
+        return null;
+    }
+
     public async Task InterruptAsync(
         string? sessionId,
         string? reason,

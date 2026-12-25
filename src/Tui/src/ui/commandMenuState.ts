@@ -394,6 +394,10 @@ export function reduceCommandMenu(
       if (!node) {
         const command = filterCommands(state.query).find(entry => entry.command === selected.id)
         if (!command) return state
+        // Folhas de ação na raiz (como /model) disparam direto no controlador.
+        if (command.kind === COMMANDS.nodeKinds.action) {
+          return closed({ ...state, pendingSessionAction: command.action })
+        }
         return {
           ...state,
           path: [command.segment],

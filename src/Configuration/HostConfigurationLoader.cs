@@ -28,6 +28,10 @@ public static class HostConfigurationLoader
 
         ApplyEnvironment(ollama, agent, tools, sessions, service);
 
+        // O orçamento local nunca pode exceder o num_ctx efetivo enviado ao Ollama,
+        // evitando truncamento silencioso de contexto.
+        agent.ContextWindowTokens = Math.Min(agent.ContextWindowTokens, ollama.NumCtx);
+
         var workspace = Path.GetFullPath(
             Environment.GetEnvironmentVariable(Constants.Env.PiWorkspace) ?? Directory.GetCurrentDirectory());
         service.ResolveEndpointPath(workspace);
@@ -67,6 +71,14 @@ public static class HostConfigurationLoader
     {
         ollama.BaseUrl = Environment.GetEnvironmentVariable(Constants.Env.OllamaBaseUrl) ?? ollama.BaseUrl;
         ollama.Model = Environment.GetEnvironmentVariable(Constants.Env.PiModel) ?? ollama.Model;
+        if (int.TryParse(
+                Environment.GetEnvironmentVariable(Constants.Env.PiNumCtx),
+                out var numCtx) &&
+            numCtx is >= Constants.Limits.MinimumModelContextTokens and <= Constants.Limits.MaximumModelContextTokens)
+        {
+            ollama.NumCtx = numCtx;
+        }
+
         ollama.ExecutablePath =
             Environment.GetEnvironmentVariable(Constants.Env.OllamaExecutable) ?? ollama.ExecutablePath;
         ollama.AutoStart = ParseBool(

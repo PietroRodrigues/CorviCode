@@ -48,6 +48,7 @@ public static class HostServiceCollectionExtensions
         });
 
         services.AddSingleton<ILlmProvider, OllamaProvider>();
+        services.AddSingleton<OllamaModelCatalog>();
         services.AddSingleton<IOllamaProcessLauncher, OllamaProcessLauncher>();
         services.AddSingleton<IOllamaProcessDiscovery, OllamaProcessDiscovery>();
         services.AddSingleton<OllamaBootstrapper>();

@@ -10,7 +10,9 @@ public static partial class Constants
     public static class Defaults
     {
         public const string BaseUrl = "http://127.0.0.1:11434";
-        public const string Model = "qwen3.5:4b";
+        public const string Model = "qwen3:4b";
+        public const int NumCtx = 4096;
+        public const int TagsTimeoutSeconds = Timeouts.TagsSeconds;
         public const int TimeoutSeconds = Timeouts.RequestSeconds;
         public const bool AutoStart = true;
         public const int StartupTimeoutSeconds = Timeouts.StartupSeconds;
@@ -93,6 +95,12 @@ public static partial class Constants
         public static readonly string[] LocalHosts = ["localhost", "127.0.0.1", "::1", "[::1]"];
     }
 
+    /// <summary>Identificadores de provedores de modelos.</summary>
+    public static class Providers
+    {
+        public const string Ollama = "ollama";
+    }
+
     /// <summary>Nomes de executáveis.</summary>
     // Origem: processos externos iniciados pelo Host
     // Finalidade: nomes de executáveis e sufixos de plataforma.
@@ -115,6 +123,7 @@ public static partial class Constants
         public const string OllamaHost = "OLLAMA_HOST";
         public const string OllamaModels = "OLLAMA_MODELS";
         public const string PiModel = "PI_MODEL";
+        public const string PiNumCtx = "PI_NUM_CTX";
         public const string OllamaExecutable = "OLLAMA_EXECUTABLE";
         public const string OllamaAutoStart = "OLLAMA_AUTO_START";
         public const string OllamaStopOnExit = "OLLAMA_STOP_ON_EXIT";

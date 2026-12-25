@@ -17,6 +17,7 @@ public static partial class Constants
         public const int ShellSeconds = 15;
         public const int MinimumSeconds = 1;
         public const int ProbeSeconds = 2;
+        public const int TagsSeconds = 3;
         public const int ServiceStartupSeconds = 15;
         public const int ServiceStopSeconds = 5;
         public const int PollMilliseconds = 250;

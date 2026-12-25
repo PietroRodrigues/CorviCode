@@ -1,7 +1,7 @@
 // Transporte socket: conecta ao serviço local em loopback registrado em host.json.
 // O framing é o mesmo NDJSON v1 do stdio; não há handshake adicional.
 import { createConnection, type Socket } from "node:net"
-import { PROTOCOL, TEXT } from "../../constants"
+import { MODELS, PROTOCOL, TEXT } from "../../constants"
 import { getFileLogger, type FileLogger } from "../../telemetry/fileLogger"
 import { createErrorEvent, encodeCommand } from "../schema"
 import type { BridgeHandlers, Transport } from "../transport"
@@ -103,6 +103,21 @@ export class SocketTransport implements Transport {
 
   listSessions(correlationId: string): void {
     this.send(PROTOCOL.commandTypes.sessionList, {}, correlationId)
+  }
+
+  listModels(correlationId: string): void {
+    this.send(PROTOCOL.commandTypes.modelList, {}, correlationId)
+  }
+
+  switchModel(model: string, correlationId: string, sessionId?: string): void {
+    this.send(
+      PROTOCOL.commandTypes.modelSwitch,
+      {
+        sessionId: sessionId ?? null,
+        model: { providerId: MODELS.providerIds.ollama, id: model }
+      },
+      correlationId
+    )
   }
 
   deleteSession(sessionId: string, correlationId: string): void {

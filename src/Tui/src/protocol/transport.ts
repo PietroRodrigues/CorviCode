@@ -26,6 +26,8 @@ export interface Transport {
   decide(toolRequestId: string, approved: boolean, correlationId: string, reason?: string): void
   switchSession(sessionId: string, correlationId: string): void
   listSessions(correlationId: string): void
+  listModels(correlationId: string): void
+  switchModel(model: string, correlationId: string, sessionId?: string): void
   deleteSession(sessionId: string, correlationId: string): void
   clear(correlationId: string, sessionId?: string): void
   dispose(): void
@@ -85,6 +87,14 @@ export class BridgeTransport implements Transport {
 
   listSessions(correlationId: string): void {
     this.send(transport => transport.listSessions(correlationId))
+  }
+
+  listModels(correlationId: string): void {
+    this.send(transport => transport.listModels(correlationId))
+  }
+
+  switchModel(model: string, correlationId: string, sessionId?: string): void {
+    this.send(transport => transport.switchModel(model, correlationId, sessionId))
   }
 
   deleteSession(sessionId: string, correlationId: string): void {

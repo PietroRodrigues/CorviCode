@@ -9,8 +9,9 @@ import {
 } from "../../src/ui/commandCatalog"
 
 describe("árvore de comandos em português simples", () => {
-  it("define os seis comandos raiz e seus subcomandos", () => {
+  it("define os sete comandos raiz e seus subcomandos", () => {
     expect(ROOT_COMMANDS.map(node => node.command)).toEqual([
+      "/model",
       "/providers",
       "/models",
       "/local-models",
@@ -20,6 +21,7 @@ describe("árvore de comandos em português simples", () => {
     ])
 
     const expected: Record<string, readonly string[]> = {
+      "/model": [],
       "/providers": ["/providers/list", "/providers/connect", "/providers/status"],
       "/models": ["/models/providers", "/models/active"],
       "/local-models": [

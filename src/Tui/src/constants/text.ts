@@ -140,6 +140,21 @@ export const TEXT = {
     sectionPrefix: "─ ",
     dynamicDescriptionPrefix: "Modelos de "
   },
+  modelPicker: {
+    title: "Modelos instalados no Ollama",
+    close: "esc",
+    label: "Filtro ",
+    placeholder: "digite um nome ou escolha um modelo abaixo",
+    activePrefix: "Ativo: ",
+    loading: "Consultando /api/tags no Ollama...",
+    empty: "Nenhum modelo baixado. Rode: ollama pull qwen3:4b",
+    offline: "Ollama offline ou indisponivel. O modelo ativo foi mantido.",
+    hint: "Enter trocar o modelo ativo - ↑↓ escolher - Esc fechar - /model <nome|indice>",
+    activeMarker: "●",
+    bytesDivisor: 1_000_000_000,
+    bytesUnit: " GB",
+    separator: " · "
+  },
   sessionList: {
     messageSingular: " mensagem",
     messagePlural: " mensagens"
@@ -209,6 +224,12 @@ export const TEXT = {
     }
   },
   notices: {
+    modelSwitchedPrefix: "Modelo ativo: ",
+    modelNotFound: "Modelo nao encontrado no Ollama.",
+    modelIndexWithoutList:
+      "Rode /model antes de usar um índice, ou informe o nome exato do modelo.",
+    modelIndexOutOfRange:
+      "Índice fora da última lista de /model; rode /model para atualizar ou informe o nome exato.",
     copied: "Copiado!",
     copyFailed: "Não foi possível copiar",
     invalidSessionId: "ID de sessão inválido",

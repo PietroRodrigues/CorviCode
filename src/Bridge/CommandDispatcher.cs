@@ -8,6 +8,7 @@ using Cst = Contracts.Constants.Constants;
 using Contracts.Protocol;
 using Core.Abstractions;
 using Core.Engine;
+using Infrastructure.Llm;
 
 namespace Harness.Bridge;
 
@@ -81,7 +82,8 @@ public sealed class CommandRouter(
     ToolExecutionCoordinator tools,
     ISessionRepository sessions,
     IEventSink sink,
-    ILogger<CommandRouter> logger)
+    ILogger<CommandRouter> logger,
+    OllamaModelCatalog? catalog = null)
 {
     private readonly ConcurrentDictionary<string, Task> _running = new(StringComparer.Ordinal);
     private string? _selectedSessionId;
@@ -212,6 +214,24 @@ public sealed class CommandRouter(
                     return;
                 }
 
+                case CommandTypes.ModelList:
+                    await PublishModelsAsync(correlationId, cancellationToken);
+                    return;
+
+                case CommandTypes.ModelSwitch:
+                {
+                    var command = envelope.Read<ModelSwitchRequest>();
+                    var sessionId = string.IsNullOrWhiteSpace(command.SessionId)
+                        ? _selectedSessionId
+                        : command.SessionId;
+                    await SwitchModelAsync(
+                        sessionId,
+                        command.Model.Id,
+                        correlationId,
+                        cancellationToken);
+                    return;
+                }
+
                 default:
                     await PublishErrorAsync(
                         correlationId,
@@ -240,6 +260,66 @@ public sealed class CommandRouter(
             new ErrorInfo(code, message),
             correlationId,
             CancellationToken.None);
+
+    private Task<OllamaTagsResult> ListModelsAsync(CancellationToken cancellationToken) =>
+        catalog?.ListAsync(cancellationToken) ??
+        Task.FromResult(new OllamaTagsResult(false, [], Cst.Messages.OllamaUnavailable));
+
+    private async Task PublishModelsAsync(string correlationId, CancellationToken cancellationToken)
+    {
+        var result = await ListModelsAsync(cancellationToken);
+        var active = agents.TryGetActiveModel(_selectedSessionId) ?? agents.DefaultModel;
+        var entries = result.Models.Select(model => new ModelListEntry(
+            model.Name,
+            model.SizeBytes,
+            model.Quantization,
+            model.Family,
+            string.Equals(model.Name, active, StringComparison.Ordinal))).ToArray();
+
+        await sink.PublishAsync(
+            EventTypes.ModelListResult,
+            new ModelListResultEvent(
+                result.Ok,
+                entries,
+                result.Ok ? null : result.Error ?? Cst.Messages.OllamaUnavailable),
+            correlationId,
+            cancellationToken);
+    }
+
+    private async Task SwitchModelAsync(
+        string? sessionId,
+        string requestedModel,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        var result = await ListModelsAsync(cancellationToken);
+        if (!result.Ok)
+        {
+            await PublishErrorAsync(
+                correlationId,
+                ErrorCodes.OllamaUnavailable,
+                result.Error ?? Cst.Messages.OllamaUnavailable);
+            return;
+        }
+
+        if (!result.Models.Any(model =>
+                string.Equals(model.Name, requestedModel, StringComparison.Ordinal)))
+        {
+            await PublishErrorAsync(
+                correlationId,
+                ErrorCodes.ModelNotFound,
+                string.Format(Cst.Messages.ModelNotFoundTemplate, requestedModel));
+            return;
+        }
+
+        var resolvedSessionId = string.IsNullOrWhiteSpace(sessionId)
+            ? Guid.NewGuid().ToString(Cst.Formats.GuidN)
+            : sessionId;
+        _selectedSessionId = resolvedSessionId;
+        var agent = await agents.GetAsync(resolvedSessionId, cancellationToken);
+        await agent.SwitchModelAsync(requestedModel, correlationId, cancellationToken);
+        logger.LogInformation(Cst.Messages.ModelSwitchLog, resolvedSessionId, requestedModel);
+    }
 
     private async Task PublishSessionsAsync(string correlationId, CancellationToken cancellationToken)
     {

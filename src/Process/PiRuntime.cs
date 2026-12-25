@@ -191,8 +191,11 @@ public sealed class PiRuntime(CliArguments cli)
                 string.Format(StartupContextDetecting, configuration.Ollama.Model));
             var detectedContext = await host.Services.GetRequiredService<ILlmProvider>()
                 .GetContextWindowAsync(CancellationToken.None);
+            var effectiveContext = detectedContext is { } detected
+                ? Math.Min(detected, configuration.Ollama.NumCtx)
+                : configuration.Ollama.NumCtx;
             host.Services.GetRequiredService<ContextBudgetManager>()
-                .SetModelContextLimit(detectedContext);
+                .SetModelContextLimit(effectiveContext);
             logger.LogInformation(
                 LogStartupStep,
                 StartupStepContext,

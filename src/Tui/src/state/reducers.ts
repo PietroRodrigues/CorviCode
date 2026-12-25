@@ -296,6 +296,12 @@ function reduceEvent(state: SessionState, event: EventEnvelope): SessionState {
       }
     }
 
+    case PROTOCOL.eventTypes.modelSwitched:
+      return {
+        ...state,
+        session: { ...state.session, model: event.payload.model.id }
+      }
+
     case PROTOCOL.eventTypes.sessionListResult:
       return {
         ...state,

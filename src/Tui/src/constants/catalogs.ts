@@ -147,7 +147,7 @@ export const MODELS = {
     phi4: "phi4"
   },
   labels: {
-    qwen35_4b: "qwen3.5:4b",
+    qwen35_4b: "qwen3:4b",
     qwen38Local: "qwen3.8-2b-local",
     qwen36Iq2: "qwen3-6b-iq2-local",
     qwen25_3b: "qwen2.5:3b",
@@ -157,9 +157,12 @@ export const MODELS = {
     deepseekR1Q4: "deepseek-r1:7b-q4_K_M",
     phi4: "phi4:14b"
   },
+  providerIds: {
+    ollama: "ollama"
+  },
   fallbacks: {
     provider: "Ollama (Local)",
-    model: "qwen3.5:4b",
+    model: "qwen3:4b",
     runtime: "Ollama"
   }
 } as const

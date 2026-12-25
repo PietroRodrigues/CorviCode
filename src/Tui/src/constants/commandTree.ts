@@ -3,6 +3,13 @@
 // Finalidade: navegação local; ações reais são despachadas pelo controlador.
 export const COMMAND_TREE = [
     {
+      segment: "model",
+      command: "/model",
+      description: "Listar e trocar modelos do Ollama",
+      kind: "action",
+      action: "model"
+    },
+    {
       segment: "providers",
       command: "/providers",
       description: "Conectar e ver provedores",

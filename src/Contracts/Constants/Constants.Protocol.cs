@@ -57,6 +57,15 @@ public static partial class Constants
         public const string Model = "model";
         public const string ModelInfo = "modelinfo";
         public const string ContextLengthSuffix = ".context_length";
+        public const string Models = "models";
+        public const string Size = "size";
+        public const string Details = "details";
+        public const string Quantization = "quantization";
+        public const string QuantizationLevel = "quantization_level";
+        public const string Family = "family";
+        public const string ModifiedAt = "modified_at";
+        public const string Options = "options";
+        public const string NumCtx = "num_ctx";
         public static readonly string[] PathPropertyNames = [Path, FilePath, File];
 
         // Session.Info properties

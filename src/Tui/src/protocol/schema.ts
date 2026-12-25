@@ -21,6 +21,7 @@ export const COMMAND_TYPES = {
   shellExecute: "shell_execute",
   skillActivate: "skill_activate",
   agentSwitch: "agent_switch",
+  modelList: "model_list",
   modelSwitch: "model_switch",
   inboxCancel: "inbox_cancel",
   inboxSteer: "inbox_steer",
@@ -55,6 +56,7 @@ export const EVENT_TYPES = {
   shellEnded: "shell_ended",
   skillActivated: "skill_activated",
   agentSwitched: "agent_switched",
+  modelListResult: "model_list_result",
   modelSwitched: "model_switched",
   inboxAdmitted: "inbox_admitted",
   inboxDelivered: "inbox_delivered",
@@ -74,6 +76,8 @@ export const ERROR_CODES = {
   toolDenied: "tool_denied",
   toolTimeout: "tool_timeout",
   llmFailure: "llm_failure",
+  modelNotFound: "model_not_found",
+  ollamaUnavailable: "ollama_unavailable",
   sessionFailure: "session_failure",
   internal: "internal"
 } as const
@@ -173,6 +177,20 @@ export interface ModelRefPayload {
   providerId: string
   id: string
   variant?: string | null
+}
+
+export interface ModelListEntryPayload {
+  name: string
+  sizeBytes?: number | null
+  quantization?: string | null
+  family?: string | null
+  active: boolean
+}
+
+export interface ModelListResultPayload {
+  ok: boolean
+  models: ModelListEntryPayload[]
+  error?: string | null
 }
 
 export interface ModelSwitchPayload {
@@ -438,6 +456,7 @@ export type CommandEnvelope =
   | Envelope<"shell_execute", ShellExecutePayload>
   | Envelope<"skill_activate", SkillActivatePayload>
   | Envelope<"agent_switch", AgentSwitchPayload>
+  | Envelope<"model_list", Record<string, never>>
   | Envelope<"model_switch", ModelSwitchPayload>
   | Envelope<"inbox_cancel", InboxCancelPayload>
   | Envelope<"inbox_steer", InboxSteerPayload>
@@ -470,6 +489,7 @@ export type EventEnvelope =
   | Envelope<"shell_ended", ShellEndedEventPayload>
   | Envelope<"skill_activated", SkillActivatedEventPayload>
   | Envelope<"agent_switched", AgentSwitchedEventPayload>
+  | Envelope<"model_list_result", ModelListResultPayload>
   | Envelope<"model_switched", ModelSwitchedEventPayload>
   | Envelope<"inbox_admitted", InboxAdmittedEventPayload>
   | Envelope<"inbox_delivered", InboxDeliveredEventPayload>

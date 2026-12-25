@@ -21,9 +21,21 @@ public interface ILlmProvider
 
     Task<string> SendAsync(string prompt, CancellationToken cancellationToken = default);
 
+    Task<string> SendAsync(
+        string prompt,
+        string? model,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(prompt, cancellationToken);
+
     IAsyncEnumerable<LlmChunk> StreamAsync(
         string prompt,
         CancellationToken cancellationToken = default);
+
+    IAsyncEnumerable<LlmChunk> StreamAsync(
+        string prompt,
+        string? model,
+        CancellationToken cancellationToken = default) =>
+        StreamAsync(prompt, cancellationToken);
 
     // Implementação padrão mantém providers antigos funcionando sem tool calling.
     async IAsyncEnumerable<LlmResponseChunk> StreamAsync(
@@ -36,7 +48,7 @@ public interface ILlmProvider
             messages.Select(message =>
                 string.Format(Constants.Prompt.MessageTemplate, message.Role, message.Content)));
 
-        await foreach (var chunk in StreamAsync(prompt, cancellationToken).WithCancellation(cancellationToken))
+        await foreach (var chunk in StreamAsync(prompt, null, cancellationToken).WithCancellation(cancellationToken))
         {
             yield return new LlmResponseChunk(
                 chunk.Text,
@@ -46,6 +58,13 @@ public interface ILlmProvider
                 chunk.EvalCount);
         }
     }
+
+    IAsyncEnumerable<LlmResponseChunk> StreamAsync(
+        IReadOnlyList<LlmMessage> messages,
+        IReadOnlyList<LlmToolDefinition> tools,
+        string? model,
+        CancellationToken cancellationToken = default) =>
+        StreamAsync(messages, tools, cancellationToken);
 }
 
 

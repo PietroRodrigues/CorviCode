@@ -28,6 +28,7 @@ public static class EventTypes
     public const string ShellEnded = "shell_ended";
     public const string SkillActivated = "skill_activated";
     public const string AgentSwitched = "agent_switched";
+    public const string ModelListResult = "model_list_result";
     public const string ModelSwitched = "model_switched";
     public const string InboxAdmitted = "inbox_admitted";
     public const string InboxDelivered = "inbox_delivered";
@@ -48,6 +49,8 @@ public static class ErrorCodes
     public const string ToolDenied = "tool_denied";
     public const string ToolTimeout = "tool_timeout";
     public const string LlmFailure = "llm_failure";
+    public const string ModelNotFound = "model_not_found";
+    public const string OllamaUnavailable = "ollama_unavailable";
     public const string SessionFailure = "session_failure";
     public const string Internal = "internal";
 }
@@ -87,6 +90,16 @@ public sealed record ShellOutputEvent(string SessionId, string ShellId, string S
 public sealed record ShellEndedEvent(string SessionId, string ShellId, int ExitCode);
 public sealed record SkillActivatedEvent(string SessionId, string SkillId, string SkillName);
 public sealed record AgentSwitchedEvent(string SessionId, string AgentId, string? PreviousAgentId);
+public sealed record ModelListEntry(
+    string Name,
+    long? SizeBytes,
+    string? Quantization,
+    string? Family,
+    bool Active);
+public sealed record ModelListResultEvent(
+    bool Ok,
+    IReadOnlyList<ModelListEntry> Models,
+    string? Error = null);
 public sealed record ModelSwitchedEvent(string SessionId, ModelRef Model, ModelRef? PreviousModel);
 public sealed record InboxAdmittedEvent(string SessionId, string InboxId, string Type);
 public sealed record InboxDeliveredEvent(string SessionId, string InboxId);

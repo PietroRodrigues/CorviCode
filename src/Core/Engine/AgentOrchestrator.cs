@@ -26,6 +26,8 @@ public sealed class AgentOrchestrator(
 
     public string SessionId => Volatile.Read(ref _session).Id;
 
+    public string Model => Volatile.Read(ref _session).Model;
+
     public SessionSnapshot Snapshot
     {
         get
@@ -105,7 +107,13 @@ public sealed class AgentOrchestrator(
                 var persisted = await sessions.GetAsync(currentSnapshot.Id, turn.Token);
                 if (persisted is not null && persisted.Messages.Count > currentSnapshot.Messages.Count)
                 {
-                    Volatile.Write(ref _session, currentSnapshot with { Messages = [.. persisted.Messages] });
+                    // O modelo persistido na sessão prevalece sobre o modelo
+                    // inicial da configuração/PI_MODEL ao reabrir uma sessão.
+                    Volatile.Write(ref _session, currentSnapshot with
+                    {
+                        Messages = [.. persisted.Messages],
+                        Model = persisted.Model
+                    });
                 }
             }
 
@@ -262,6 +270,42 @@ public sealed class AgentOrchestrator(
         }
     }
 
+    public async Task SwitchModelAsync(
+        string model,
+        string correlationId,
+        CancellationToken cancellationToken = default)
+    {
+        await InterruptAsync(CommandTypes.ModelSwitch, cancellationToken);
+        await _turnGate.WaitAsync(cancellationToken);
+
+        try
+        {
+            var current = Volatile.Read(ref _session);
+            var previous = current.Model;
+            var providerId = Constants.Providers.Ollama;
+            Volatile.Write(ref _session, current with
+            {
+                Model = model,
+                UpdatedAt = DateTimeOffset.UtcNow.ToString(Constants.Formats.TimestampRoundtrip)
+            });
+
+            await sink.PublishAsync(
+                EventTypes.ModelSwitched,
+                new ModelSwitchedEvent(
+                    current.Id,
+                    new ModelRef(providerId, model),
+                    new ModelRef(providerId, previous)),
+                correlationId,
+                cancellationToken);
+            await PublishSnapshotAsync(cancellationToken, correlationId);
+            await SaveMetadataAsync(CancellationToken.None);
+        }
+        finally
+        {
+            _turnGate.Release();
+        }
+    }
+
     private async Task RunTurnCoreAsync(
         string text,
         string correlationId,
@@ -323,7 +367,11 @@ public sealed class AgentOrchestrator(
             var actualPrompt = 0;
             var actualEval = 0;
 
-            await foreach (var chunk in provider.StreamAsync(messages, definitions, cancellationToken))
+            await foreach (var chunk in provider.StreamAsync(
+                               messages,
+                               definitions,
+                               currentSession.Model,
+                               cancellationToken))
             {
                 if (chunk.Text.Length > 0)
                 {

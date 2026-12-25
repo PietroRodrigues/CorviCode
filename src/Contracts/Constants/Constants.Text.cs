@@ -89,6 +89,13 @@ public static partial class Constants
             "Não foi possível conectar ao Ollama em {0}. Instale em {1} ou configure {2}.";
         public const string OllamaLaunchFailureTemplate =
             "Não foi possível iniciar o Ollama. Instale em {0} ou configure {1}. Tentativas: {2}";
+        public const string OllamaUnavailable = "Ollama indisponível; o modelo ativo foi mantido.";
+        public const string OllamaTagsStatusTemplate = "Ollama retornou {0} ao listar modelos.";
+        public const string OllamaTagsInvalidJson = "Resposta inválida de /api/tags.";
+        public const string OllamaTagsTimeout = "Tempo limite excedido ao consultar /api/tags.";
+        public const string ModelNotFoundTemplate = "Modelo '{0}' não está instalado no Ollama.";
+        public const string ModelSwitchLog = "Modelo da sessao {SessionId} trocado para {Model}";
+        public const string LogOllamaTagsFailure = "Falha ao consultar /api/tags em {BaseUrl}: {Reason}";
         public const string MissingFileAttemptTemplate = "{0} (arquivo não encontrado)";
         public const string NoProcessCreatedAttemptTemplate = "{0} (nenhum processo criado)";
         public const string FailedAttemptTemplate = "{0} ({1})";

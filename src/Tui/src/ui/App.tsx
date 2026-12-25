@@ -40,6 +40,7 @@ import {
 } from "../protocol/transport"
 import type {
   EventEnvelope,
+  ModelListResultPayload,
   ProtocolMessage,
   SessionMetadataPayload
 } from "../protocol/schema"
@@ -67,6 +68,16 @@ import {
   type CommandMenuState
 } from "./commandMenuState"
 import { InputBar } from "./InputBar"
+import {
+  initialModelPickerState,
+  modelPickerRows,
+  parseModelCommand,
+  reduceModelPicker,
+  resolveModelSwitchRequest,
+  type ModelPickerAction,
+  type ModelPickerState
+} from "./modelPicker"
+import { ModelPickerModal } from "./ModelPickerModal"
 import { SessionOpenModal } from "./SessionOpenModal"
 import { StatusBar } from "./StatusBar"
 import { TabBar } from "./TabBar"
@@ -87,6 +98,9 @@ export interface TuiControllerOptions {
   view: ControllerViewPort
   onSessionsListed?: (sessions: readonly SessionMetadataPayload[]) => void
   onSessionDeleted?: (sessionId: string) => void
+  onModelsLoaded?: (result: ModelListResultPayload, activeModel: string) => void
+  onModelSwitched?: (model: string) => void
+  onModelError?: (message: string) => void
   logger?: { log: (message: string, extra?: Record<string, unknown>) => void }
   createTransport?: (handlers: BridgeHandlers) => BridgeTransport
   exit?: (code: number) => void
@@ -99,8 +113,12 @@ export class TuiController {
   private readonly sessionStores = new Map<string, SessionStore>()
   private readonly requestStores = new Map<string, SessionStore>()
   private readonly listRequests = new Set<string>()
+  private readonly modelRequests = new Set<string>()
   private readonly onSessionsListed: NonNullable<TuiControllerOptions["onSessionsListed"]>
   private readonly onSessionDeleted: NonNullable<TuiControllerOptions["onSessionDeleted"]>
+  private readonly onModelsLoaded: NonNullable<TuiControllerOptions["onModelsLoaded"]>
+  private readonly onModelSwitched: NonNullable<TuiControllerOptions["onModelSwitched"]>
+  private readonly onModelError: NonNullable<TuiControllerOptions["onModelError"]>
   private readonly view: ControllerViewPort
   private readonly logger: NonNullable<TuiControllerOptions["logger"]>
   private readonly createTransport: NonNullable<TuiControllerOptions["createTransport"]>
@@ -118,6 +136,9 @@ export class TuiController {
     this.store = options.store
     this.onSessionsListed = options.onSessionsListed ?? (() => {})
     this.onSessionDeleted = options.onSessionDeleted ?? (() => {})
+    this.onModelsLoaded = options.onModelsLoaded ?? (() => {})
+    this.onModelSwitched = options.onModelSwitched ?? (() => {})
+    this.onModelError = options.onModelError ?? (() => {})
     this.view = options.view
     this.logger = options.logger ?? { log: () => {} }
     this.createTransport =
@@ -162,6 +183,19 @@ export class TuiController {
 
     if (event.type === PROTOCOL.eventTypes.errorEvent) {
       this.logger.log(TEXT.logs.backendError, { ...event.payload })
+      if (this.modelRequests.delete(event.correlationId)) {
+        this.onModelError(event.payload.message)
+        return
+      }
+      if (
+        this.requestStores.has(event.correlationId) &&
+        (event.payload.code === PROTOCOL.errorCodes.modelNotFound ||
+          event.payload.code === PROTOCOL.errorCodes.ollamaUnavailable)
+      ) {
+        this.requestStores.delete(event.correlationId)
+        this.onModelError(event.payload.message)
+        return
+      }
     }
 
     if (event.type === PROTOCOL.eventTypes.sessionListResult) {
@@ -177,6 +211,23 @@ export class TuiController {
     if (event.type === PROTOCOL.eventTypes.sessionDeleteResult) {
       this.requestStores.delete(event.correlationId)
       this.onSessionDeleted(event.payload.sessionId)
+      return
+    }
+
+    if (event.type === PROTOCOL.eventTypes.modelListResult) {
+      if (!this.modelRequests.has(event.correlationId)) return
+      this.modelRequests.delete(event.correlationId)
+      this.onModelsLoaded(event.payload, this.store.session().model)
+      return
+    }
+
+    if (event.type === PROTOCOL.eventTypes.modelSwitched) {
+      const target = event.correlationId
+        ? this.requestStores.get(event.correlationId) ?? this.store
+        : this.store
+      target.applyEvent(event as EventEnvelope)
+      this.requestStores.delete(event.correlationId)
+      this.onModelSwitched(event.payload.model.id)
       return
     }
 
@@ -297,6 +348,18 @@ export class TuiController {
     const correlationId = crypto.randomUUID()
     this.listRequests.add(correlationId)
     this.transport?.listSessions(correlationId)
+  }
+
+  openModelPicker(): void {
+    const correlationId = crypto.randomUUID()
+    this.modelRequests.add(correlationId)
+    this.transport?.listModels(correlationId)
+  }
+
+  switchModel(model: string): void {
+    const correlationId = crypto.randomUUID()
+    this.requestStores.set(correlationId, this.store)
+    this.transport?.switchModel(model, correlationId, this.activeSessionId)
   }
 
   deleteSession(sessionId: string): void {
@@ -425,6 +488,23 @@ export function App() {
     setMenuState(current => reduceCommandMenu(current, action))
   }
 
+  const [modelPicker, setModelPicker] = createSignal<ModelPickerState>(initialModelPickerState)
+  const [lastModelList, setLastModelList] = createSignal<ModelListResultPayload | undefined>(
+    undefined
+  )
+  const modelPickerOpen = () => modelPicker().open
+
+  const sendModelPickerAction = (action: ModelPickerAction) => {
+    setModelPicker(current => reduceModelPicker(current, action))
+  }
+
+  const openModelPicker = () => {
+    setMenuState(current => reduceCommandMenu(current, { kind: COMMANDS.actionKinds.close }))
+    if (inputRef) inputRef.value = TEXT.common.empty
+    sendModelPickerAction({ kind: COMMANDS.actionKinds.modelOpen })
+    controller.openModelPicker()
+  }
+
   const applyInputResult = (result: CommandInputResult) => {
     setMenuState(result.state)
     if (inputRef && inputRef.value !== result.value) inputRef.value = result.value
@@ -438,6 +518,20 @@ export function App() {
 
   const onSubmit = (text: string) => {
     if (controller.isClosing) return
+    // /model é tratado localmente: lista os modelos do Ollama ou troca o ativo.
+    const modelCommand = parseModelCommand(text)
+    if (modelCommand.kind !== "none") {
+      setMenuState(current => reduceCommandMenu(current, { kind: COMMANDS.actionKinds.close }))
+      if (inputRef) inputRef.value = TEXT.common.empty
+      if (modelCommand.kind === "list") {
+        openModelPicker()
+      } else {
+        const request = resolveModelSwitchRequest(modelCommand, lastModelList())
+        if (request.kind === "notice") showNotice(request.message)
+        else controller.switchModel(request.target)
+      }
+      return
+    }
     // Saída é só por comando explícito: nunca vai para o host como prompt.
     if (isExitCommand(inputRef?.value ?? text)) {
       setMenuState(current => ({
@@ -483,7 +577,7 @@ export function App() {
 
   const viewPort: ControllerViewPort = {
     focusInput: () => {
-      if (!menuState().apiKey && !sessionModalOpen()) inputRef?.focus()
+      if (!menuState().apiKey && !sessionModalOpen() && !modelPickerOpen()) inputRef?.focus()
     },
     close: async () => {
       // Destrói o renderer e aguarda o flush de restauração do terminal.
@@ -524,6 +618,16 @@ export function App() {
       }
     },
     onSessionDeleted: sessionId => removeTab(sessionId),
+    onModelsLoaded: (result, activeModel) => {
+      setLastModelList(result)
+      sendModelPickerAction({
+        kind: COMMANDS.actionKinds.modelLoaded,
+        result,
+        activeModel
+      })
+    },
+    onModelSwitched: model => showNotice(`${TEXT.notices.modelSwitchedPrefix}${model}`),
+    onModelError: message => showNotice(message),
     onSigint: () => handleCtrlC(),
     logger: getFileLogger()
   })
@@ -587,7 +691,27 @@ export function App() {
   const sessionChoices = () => sessionSuggestions(store.sessions(), sessionQuery())
 
   const focusChat = () => {
-    if (!menuState().apiKey && !sessionModalOpen()) inputRef?.focus()
+    if (!menuState().apiKey && !sessionModalOpen() && !modelPickerOpen()) inputRef?.focus()
+  }
+
+  const closeModelPicker = () => {
+    sendModelPickerAction({ kind: COMMANDS.actionKinds.modelClose })
+    focusChat()
+  }
+
+  const pickModel = (name: string) => {
+    closeModelPicker()
+    controller.switchModel(name)
+  }
+
+  const typeModelQuery = (value: string) => {
+    sendModelPickerAction({ kind: COMMANDS.actionKinds.modelType, value })
+  }
+
+  const submitModelPicker = () => {
+    const rows = modelPickerRows(modelPicker())
+    const selected = rows[modelPicker().index]?.entry.name
+    if (selected) pickModel(selected)
   }
 
   const closeSessionModal = () => {
@@ -775,6 +899,9 @@ export function App() {
 
     sendMenuAction({ kind: COMMANDS.actionKinds.sessionActionConsumed })
     switch (action) {
+      case COMMANDS.sessionActions.model:
+        openModelPicker()
+        break
       case COMMANDS.sessionActions.open:
         openSessionModal()
         break
@@ -798,6 +925,15 @@ export function App() {
     const open = sessionModalOpen()
     if (open === sessionModalWasOpen) return
     sessionModalWasOpen = open
+    if (open) inputRef?.blur()
+    else focusChat()
+  })
+
+  let modelPickerWasOpen = false
+  createEffect(() => {
+    const open = modelPickerOpen()
+    if (open === modelPickerWasOpen) return
+    modelPickerWasOpen = open
     if (open) inputRef?.blur()
     else focusChat()
   })
@@ -864,6 +1000,24 @@ export function App() {
     if (key.ctrl && key.name === COMMANDS.keys.copy) {
       key.preventDefault()
       handleCtrlC()
+      return
+    }
+
+    if (modelPickerOpen()) {
+      if (key.name === COMMANDS.keys.escape || key.name === COMMANDS.keys.esc) {
+        key.preventDefault()
+        closeModelPicker()
+        return
+      }
+      if (key.name === COMMANDS.keys.up) {
+        key.preventDefault()
+        sendModelPickerAction({ kind: COMMANDS.actionKinds.modelUp })
+        return
+      }
+      if (key.name === COMMANDS.keys.down) {
+        key.preventDefault()
+        sendModelPickerAction({ kind: COMMANDS.actionKinds.modelDown })
+      }
       return
     }
 
@@ -1004,6 +1158,15 @@ export function App() {
           minHeight: LAYOUT.zero
         }}
       >
+        <Show when={modelPickerOpen()}>
+          <ModelPickerModal
+            state={modelPicker()}
+            onType={typeModelQuery}
+            onSubmit={submitModelPicker}
+            onCancel={closeModelPicker}
+            onPick={pickModel}
+          />
+        </Show>
         <Show when={sessionModalOpen()}>
           <SessionOpenModal
             query={sessionQuery()}

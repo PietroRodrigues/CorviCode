@@ -7,6 +7,8 @@ public sealed class OllamaSettings
 {
     public string BaseUrl { get; set; } = Constants.Defaults.BaseUrl;
     public string Model { get; set; } = Constants.Defaults.Model;
+    public int NumCtx { get; set; } = Constants.Defaults.NumCtx;
+    public int TagsTimeoutSeconds { get; set; } = Constants.Defaults.TagsTimeoutSeconds;
     public int TimeoutSeconds { get; set; } = Constants.Defaults.TimeoutSeconds;
     public bool AutoStart { get; set; } = Constants.Defaults.AutoStart;
     public int StartupTimeoutSeconds { get; set; } = Constants.Defaults.StartupTimeoutSeconds;

@@ -7,7 +7,7 @@ if ([string]::IsNullOrWhiteSpace($baseUrl)) { $baseUrl = 'http://127.0.0.1:11434
 $baseUrl = $baseUrl.Trim().TrimEnd('/')
 
 $model = $env:PI_MODEL
-if ([string]::IsNullOrWhiteSpace($model)) { $model = 'qwen3.5:4b' }
+if ([string]::IsNullOrWhiteSpace($model)) { $model = 'qwen3:4b' }
 $model = $model.Trim()
 
 $tagsUrl = $baseUrl + '/api/tags'

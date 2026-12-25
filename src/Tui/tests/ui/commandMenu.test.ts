@@ -38,6 +38,7 @@ describe('menu de comandos "/"', () => {
     const commands = visibleItems(state).map(item => item.label)
 
     expect(commands).toEqual([
+      "/model",
       "/providers",
       "/models",
       "/local-models",
@@ -45,13 +46,15 @@ describe('menu de comandos "/"', () => {
       "/session",
       "/system"
     ])
-    expect(visibleItems(state)[0].detail).toBe("Conectar e ver provedores")
+    expect(visibleItems(state)[1].detail).toBe("Conectar e ver provedores")
   })
 
   it("navega por setas e Enter pelos subcomandos", () => {
     let state = open()
     state = reduceCommandMenu(state, { kind: "down" })
     expect(state.index).toBe(1)
+    state = reduceCommandMenu(state, { kind: "down" })
+    expect(state.index).toBe(2)
 
     state = reduceCommandMenu(state, { kind: "enter" })
     expect(state.path).toEqual(["models"])
@@ -174,8 +177,9 @@ describe('menu de comandos "/"', () => {
   it("mantém os comandos completos na raiz", () => {
     const state = open()
 
-    expect(menuHeaderLabel(state)).toBe("/ · 6 item(ns)")
+    expect(menuHeaderLabel(state)).toBe("/ · 7 item(ns)")
     expect(visibleItems(state).map(item => item.label)).toEqual([
+      "/model",
       "/providers",
       "/models",
       "/local-models",

@@ -22,6 +22,7 @@ public static class CommandTypes
     public const string ShellExecute = "shell_execute";
     public const string SkillActivate = "skill_activate";
     public const string AgentSwitch = "agent_switch";
+    public const string ModelList = "model_list";
     public const string ModelSwitch = "model_switch";
     public const string InboxCancel = "inbox_cancel";
     public const string InboxSteer = "inbox_steer";
@@ -57,6 +58,7 @@ public sealed record SessionRevertClearRequest(string SessionId);
 public sealed record ShellExecuteRequest(string SessionId, string Command, string? Cwd = null);
 public sealed record SkillActivateRequest(string SessionId, string SkillId);
 public sealed record AgentSwitchRequest(string SessionId, string AgentId);
+public sealed record ModelListRequest();
 public sealed record ModelSwitchRequest(string SessionId, ModelRef Model);
 public sealed record InboxCancelRequest(string SessionId, string InboxId);
 public sealed record InboxSteerRequest(string SessionId, string InboxId, string Direction);

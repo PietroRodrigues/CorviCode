@@ -7,6 +7,7 @@ import {
   COMMANDS,
   ENV,
   LIMITS,
+  MODELS,
   PATHS,
   PROTOCOL,
   TEXT,
@@ -145,6 +146,21 @@ export class StdioTransport implements Transport {
 
   listSessions(correlationId: string): void {
     this.send(PROTOCOL.commandTypes.sessionList, {}, correlationId)
+  }
+
+  listModels(correlationId: string): void {
+    this.send(PROTOCOL.commandTypes.modelList, {}, correlationId)
+  }
+
+  switchModel(model: string, correlationId: string, sessionId?: string): void {
+    this.send(
+      PROTOCOL.commandTypes.modelSwitch,
+      {
+        sessionId: sessionId ?? null,
+        model: { providerId: MODELS.providerIds.ollama, id: model }
+      },
+      correlationId
+    )
   }
 
   deleteSession(sessionId: string, correlationId: string): void {
