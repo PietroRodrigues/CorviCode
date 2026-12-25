@@ -116,7 +116,7 @@ if defined BUN_PATH (
 echo.
 echo [6/6] Criando scripts de inicializacao...
 
-:: CorviCode.cmd - Inicia TUI + Backend (modo normal)
+:: corvi.cmd - Inicia TUI + Backend (modo normal)
 (
     echo @echo off
     echo setlocal
@@ -127,9 +127,9 @@ echo [6/6] Criando scripts de inicializacao...
     echo if errorlevel 1 exit /b 1
     echo "%%~dp0runtime\bun.exe" "%%~dp0tui\dist\index.js" %%*
     echo endlocal
-) > "%DIST_DIR%\CorviCode.cmd"
+) > "%DIST_DIR%\corvi.cmd"
 
-:: CorviCode-Service.cmd - Inicia apenas o backend (--serve)
+:: corvi-service.cmd - Inicia apenas o backend (--serve)
 (
     echo @echo off
     echo setlocal
@@ -140,9 +140,9 @@ echo [6/6] Criando scripts de inicializacao...
     echo if errorlevel 1 exit /b 1
     echo "%%~dp0backend\CorviCode.exe" --serve
     echo endlocal
-) > "%DIST_DIR%\CorviCode-Service.cmd"
+) > "%DIST_DIR%\corvi-service.cmd"
 
-:: CorviCode-Attach.cmd - Anexa TUI a backend ja rodando
+:: corvi-attach.cmd - Anexa TUI a backend ja rodando
 (
     echo @echo off
     echo setlocal
@@ -151,7 +151,7 @@ echo [6/6] Criando scripts de inicializacao...
     echo if not defined PI_WORKSPACE set "PI_WORKSPACE=%%CD%%"
     echo "%%~dp0runtime\bun.exe" "%%~dp0tui\dist\index.js" %%*
     echo endlocal
-) > "%DIST_DIR%\CorviCode-Attach.cmd"
+) > "%DIST_DIR%\corvi-attach.cmd"
 
 :: Copiar bootstrap e documentacao
 copy /Y "%ROOT%\bootstrap-ollama.ps1" "%DIST_DIR%\bootstrap-ollama.ps1" >nul
@@ -181,16 +181,16 @@ echo   ^|   ^|-- package.json
 echo   ^|   ^|-- bun.lock
 echo   ^|-- runtime\
 echo   ^|   ^|-- bun.exe       (runtime Bun)
-echo   ^|-- CorviCode.cmd         (inicia TUI + Backend)
+echo   ^|-- corvi.cmd             (inicia TUI + Backend)
 echo   ^|-- bootstrap-ollama.ps1 (garante Ollama e modelo)
-echo   ^|-- CorviCode-Service.cmd (inicia apenas backend --serve)
-echo   ^|-- CorviCode-Attach.cmd  (anexa TUI a backend existente)
+echo   ^|-- corvi-service.cmd     (inicia apenas backend --serve)
+echo   ^|-- corvi-attach.cmd      (anexa TUI a backend existente)
 echo   ^|-- README.md
 echo   ^|-- START_HERE.md
 echo   ^|-- THIRD_PARTY_NOTICES.md
 echo.
 echo Para distribuir: compacte a pasta %DIST_DIR% ou copie-a inteira.
-echo O usuario final executa CorviCode.cmd
+echo O usuario final executa corvi
 echo ============================================================================
 
 :: Validacao basica: verificar se o executavel principal existe

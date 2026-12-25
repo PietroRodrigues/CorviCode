@@ -11,13 +11,13 @@ Este guia vale tanto para o **zip portátil** quanto para o **instalador**.
 **Zip portátil:** extraia o arquivo para uma pasta (por exemplo, `C:\CorviCode`) e execute:
 
 ```text
-CorviCode.cmd
+corvi.cmd
 ```
 
 **Instalador:** use o atalho **CorviCode** no Menu Iniciar (ou o atalho na área de trabalho, se você habilitou essa opção). Também é possível executar:
 
 ```text
-corvicode
+corvi
 ```
 
 O diretório atual do terminal é usado como workspace.
@@ -25,7 +25,7 @@ O diretório atual do terminal é usado como workspace.
 ## Primeira execução
 
 1. Instale o Ollama: https://ollama.com/download
-2. Baixe o modelo padrão abrindo um terminal e executando (o `corvicode` também instala/inicia o Ollama e baixa o modelo automaticamente se faltarem):
+2. Baixe o modelo padrão abrindo um terminal e executando (o `corvi` também instala/inicia o Ollama e baixa o modelo automaticamente se faltarem):
 
    ```powershell
    ollama pull qwen3:4b
@@ -59,9 +59,9 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 
 ```text
 %LOCALAPPDATA%\CorviCode\
-├── CorviCode.cmd       launcher padrão (sobe serviço + TUI)
-├── CorviCode-Service.cmd  inicia só o serviço local (--serve)
-├── CorviCode-Attach.cmd   anexa TUI a serviço existente
+├── corvi.cmd              launcher padrão (sobe serviço + TUI)
+├── corvi-service.cmd      inicia só o serviço local (--serve)
+├── corvi-attach.cmd       anexa TUI a serviço existente
 ├── backend\              backend .NET self-contained
 ├── runtime\              Bun
 ├── tui\                  interface compilada e dependências
@@ -74,9 +74,9 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 
 | Script | Uso |
 |---|---|
-| `CorviCode.cmd` | Padrão: inicia o serviço local e a TUI supervisionada. |
-| `CorviCode-Service.cmd` | Sobe apenas o serviço NDJSON em loopback (`--serve`). Útil para depuração ou anexar depois. |
-| `CorviCode-Attach.cmd` | Inicia só a TUI conectando a um serviço já rodando (lê `PI_HOST_ENDPOINT`). |
+| `corvi.cmd` | Padrão: inicia o serviço local e a TUI supervisionada. |
+| `corvi-service.cmd` | Sobe apenas o serviço NDJSON em loopback (`--serve`). Útil para depuração ou anexar depois. |
+| `corvi-attach.cmd` | Inicia só a TUI conectando a um serviço já rodando (lê `PI_HOST_ENDPOINT`). |
 
 Para desinstalar o instalador, use **Adicionar ou remover programas** no Windows. No zip portátil, basta apagar a pasta extraída. Os logs gerados em `artifacts/` são removidos junto.
 

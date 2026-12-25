@@ -6,7 +6,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Source = Join-Path $Root 'dist\win-x64'
 $Target = Join-Path $env:LOCALAPPDATA 'Programs\CorviCode'
 
-if (-not (Test-Path -LiteralPath (Join-Path $Source 'CorviCode.cmd'))) {
+if (-not (Test-Path -LiteralPath (Join-Path $Source 'corvi.cmd'))) {
     throw "Build not found in $Source. Run build-release.cmd before installing."
 }
 
@@ -51,4 +51,4 @@ public static extern IntPtr SendMessageTimeout(
 }
 
 Write-Host "CorviCode installed in: $Target"
-Write-Host "Open a new terminal window and run 'corvicode' from any folder."
+Write-Host "Open a new terminal window and run 'corvi' from any folder."

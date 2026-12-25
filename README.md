@@ -141,7 +141,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
 Depois, em uma **nova** janela do `cmd.exe`, PowerShell ou Windows Terminal, abra o agente de qualquer pasta digitando:
 
 ```cmd
-corvicode
+corvi
 ```
 
 O diretório atual do terminal é usado como workspace (`PI_WORKSPACE`), sem mudar o `cwd`. Antes de abrir a TUI, `bootstrap-ollama.ps1` garante o Ollama e o modelo padrão `qwen3:4b` (ou `$env:PI_MODEL`), baixando-o se necessário; configure `$env:OLLAMA_BASE_URL` para outro host. Use `/model` na TUI para listar e trocar entre os modelos baixados em runtime, e `$env:PI_NUM_CTX` para ajustar o `num_ctx` (padrão `4096`).

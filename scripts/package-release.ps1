@@ -109,7 +109,7 @@ if errorlevel 1 exit /b 1
 "%~dp0runtime\bun.exe" "%~dp0tui\dist\index.js" %*
 endlocal
 '@
-Set-Content -LiteralPath (Join-Path $payload "CorviCode.cmd") -Value $launcher -Encoding ascii
+Set-Content -LiteralPath (Join-Path $payload "corvi.cmd") -Value $launcher -Encoding ascii
 
 $launcherService = @'
 @echo off
@@ -122,7 +122,7 @@ if errorlevel 1 exit /b 1
 "%~dp0backend\CorviCode.exe" --serve
 endlocal
 '@
-Set-Content -LiteralPath (Join-Path $payload "CorviCode-Service.cmd") -Value $launcherService -Encoding ascii
+Set-Content -LiteralPath (Join-Path $payload "corvi-service.cmd") -Value $launcherService -Encoding ascii
 
 $launcherAttach = @'
 @echo off
@@ -133,7 +133,7 @@ if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
 "%~dp0runtime\bun.exe" "%~dp0tui\dist\index.js" %*
 endlocal
 '@
-Set-Content -LiteralPath (Join-Path $payload "CorviCode-Attach.cmd") -Value $launcherAttach -Encoding ascii
+Set-Content -LiteralPath (Join-Path $payload "corvi-attach.cmd") -Value $launcherAttach -Encoding ascii
 
 if (-not $SkipInstaller) {
     $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
