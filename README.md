@@ -210,18 +210,14 @@ dotnet run --project src/CorviCode.csproj
 
 ## Depuração no VS Code
 
-As configurações em `.vscode/launch.json` abrem a sessão em uma **janela de terminal externa** (`"console": "externalTerminal"`), deixando o terminal integrado do VS Code livre:
+A única configuração em `.vscode/launch.json` é **Tui Full Stack (Serve + Attach)**: a TUI conectada ao serviço NDJSON (ou ao backend em stdio, quando não há endpoint publicado), com debug via Bun no terminal integrado:
 
 | Configuração (F5) | O que abre |
 |---|---|
-| **CorviCode (Supervise)** | Janela externa com o supervisor, o serviço (`--serve`) e a TUI. |
-| **CorviCode (Serve)** | Apenas o serviço NDJSON em loopback. |
-| **Tui (Attach)** | Apenas a TUI, conectada a um `PI_HOST_ENDPOINT` já publicado. |
-| **CorviCode Full Stack** | Compound: serviço e TUI em janelas separadas. |
+| **Tui Full Stack (Serve + Attach)** | TUI + backend juntos, com debug da TUI via Bun. |
 
-- O `preLaunchTask` (`debug-prep`) compila e instala a TUI antes; breakpoints no backend continuam funcionando.
-- `Shift+F5` encerra a árvore de processos (Job Object do Windows) junto com a janela.
-- Logs continuam em `artifacts/debug/`; a janela usa o terminal padrão do sistema (no Windows 11, prefira o Windows Terminal configurado como padrão).
+- O `preLaunchTask` (`debug-prep`) encerra processos de depuração anteriores, compila a solution em Debug e instala as dependências da TUI.
+- Logs continuam em `artifacts/debug/`.
 
 ## Solução de problemas
 

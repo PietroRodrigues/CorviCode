@@ -2,51 +2,6 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "CorviCode (Supervise)",
-      "type": "coreclr",
-      "request": "launch",
-      "program": "${workspaceFolder}/artifacts/bin/CorviCode/debug/CorviCode.dll",
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "stopAtEntry": false,
-      "preLaunchTask": "debug-prep",
-      "env": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
-      }
-    },
-    {
-      "name": "CorviCode (Serve)",
-      "type": "coreclr",
-      "request": "launch",
-      "program": "${workspaceFolder}/artifacts/bin/CorviCode/debug/CorviCode.dll",
-      "args": ["--serve"],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "stopAtEntry": false,
-      "preLaunchTask": "debug-prep",
-      "env": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
-      }
-    },
-    {
-      "name": "Tui (Attach)",
-      "type": "node",
-      "request": "launch",
-      "runtimeExecutable": "bun",
-      "runtimeArgs": [
-        "run",
-        "src/index.ts"
-      ],
-      "cwd": "${workspaceFolder}/src/Tui",
-      "console": "integratedTerminal",
-      "stopAtEntry": false,
-      "env": {
-        "PI_WORKSPACE": "${workspaceFolder}",
-        "PI_HOST_ENDPOINT": ".corvicode/runtime/host.json",
-        "PI_DEBUG": "1"
-      }
-    },
-    {
       "name": "Tui Full Stack (Serve + Attach)",
       "type": "node",
       "request": "launch",
@@ -63,16 +18,6 @@
         "PI_WORKSPACE": "${workspaceFolder}",
         "PI_DEBUG": "1"
       }
-    }
-  ],
-  "compounds": [
-    {
-      "name": "CorviCode Full Stack",
-      "configurations": [
-        "CorviCode (Serve)",
-        "Tui (Attach)"
-      ],
-      "stopAll": true
     }
   ]
 }
