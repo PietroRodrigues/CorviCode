@@ -135,7 +135,6 @@ public static partial class Constants
         public const string PiDebug = "PI_DEBUG";
         public const string PiDebugLogDir = "PI_DEBUG_LOG_DIR";
         public const string PiWorkspace = "PI_WORKSPACE";
-        public const string PiBackendDll = "PI_BACKEND_DLL";
         public const string PiHostEndpoint = "PI_HOST_ENDPOINT";
         public const string PiHostPort = "PI_HOST_PORT";
         public const string PiServiceStdinShutdown = "PI_SERVICE_STDIN_SHUTDOWN";

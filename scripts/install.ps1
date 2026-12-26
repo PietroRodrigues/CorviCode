@@ -1,13 +1,14 @@
-# Installs the portable build from dist/win-x64 into %LOCALAPPDATA%\Programs\CorviCode
-# and adds that folder to the user PATH (HKCU\Environment) without duplicates.
+# Installs the portable payload into %LOCALAPPDATA%\Programs\CorviCode and adds
+# that folder to the user PATH (HKCU\Environment) without duplicates.
+# Generate the payload with: scripts/package-release.ps1 -SkipInstaller
 $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Source = Join-Path $Root 'dist\win-x64'
+$Source = Join-Path $Root 'artifacts\release\payload'
 $Target = Join-Path $env:LOCALAPPDATA 'Programs\CorviCode'
 
 if (-not (Test-Path -LiteralPath (Join-Path $Source 'corvi.cmd'))) {
-    throw "Build not found in $Source. Run build-release.cmd before installing."
+    throw "Payload not found in $Source. Run scripts/package-release.ps1 -SkipInstaller first."
 }
 
 New-Item -ItemType Directory -Path $Target -Force | Out-Null

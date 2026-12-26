@@ -18,7 +18,7 @@
       }
     },
     {
-      // Launcher do harness: inicia a TUI como processo filho (sem Bun/NDJSON).
+      // Launcher do harness: localiza e inicia o executável da TUI .NET.
       "name": "Supervisor (launcher + TUI)",
       "type": "coreclr",
       "request": "launch",

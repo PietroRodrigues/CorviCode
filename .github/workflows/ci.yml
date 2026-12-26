@@ -227,7 +227,7 @@ jobs:
         }
 
         $payload = 'artifacts/release/payload'
-        foreach ($file in @('corvi.cmd', 'corvi-service.cmd', 'bootstrap-ollama.ps1')) {
+        foreach ($file in @('corvi.cmd', 'bootstrap-ollama.ps1')) {
           if (-not (Test-Path -LiteralPath (Join-Path $payload $file))) {
             throw "Arquivo ausente no payload: $file"
           }

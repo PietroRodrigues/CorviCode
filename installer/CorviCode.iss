@@ -37,7 +37,6 @@ Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; Flags: un
 Source: "payload\backend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "payload\tui\*"; DestDir: "{app}\tui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "payload\corvi.cmd"; DestDir: "{app}"; Flags: ignoreversion
-Source: "payload\corvi-service.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\bootstrap-ollama.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\START_HERE.md"; DestDir: "{app}"; Flags: ignoreversion

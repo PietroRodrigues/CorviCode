@@ -57,6 +57,19 @@ Tui.TerminalGui ──> CorviCode ──> Infrastructure ──> Core ──> Co
 
 A fronteira entre interface e núcleo é a ponte in-process (`LlmTurnBridge` + `TuiEventSink`): comandos entram como chamadas de serviço e eventos chegam por `IEventSink`, sem serialização.
 
+### O que ficou do fluxo antigo (compatibilidade)
+
+A TUI em Bun/OpenTUI e a coordenação de dois processos foram removidas. O que permanece no repositório é apenas o necessário para os modos alternativos e para o empacotamento:
+
+| Componente | Situação | Motivo |
+|---|---|---|
+| `src/Bridge/` (`CommandDispatcher`, `NdjsonReader/Writer`) | Mantido | Serve aos modos `--bridge stdio` e `--serve`; coberto por `tests/Bridge.Tests`. |
+| `src/Server/` (`LocalHostServer`, `ClientConnection`, `ClientEventSink`, `HostEndpoint`) | Mantido | Serviço local em loopback para depuração/clientes externos; a TUI não o usa. |
+| `Process/TuiProcessSupervisor` | Mantido (reescrito) | É o launcher do modo Supervise: localiza e inicia o executável da TUI .NET (sem Bun, sem endpoint). |
+| `Process/ProcessJob`, `ShutdownSequence` | Mantidos | Job Object e encerramento gracioso continuam válidos para qualquer processo filho. |
+| `--serve` / `--bridge stdio` | Mantidos | Modos de compatibilidade/teste; não fazem parte do fluxo in-process. |
+| `corvi-service.cmd` / `corvi-attach.cmd` | Removidos | Eram artefatos da coordenação de dois processos; o empacotamento só gera `corvi.cmd`. |
+
 ### Decisões técnicas e trade-offs
 
 - **C#/.NET no Core:** concentra orquestração, ferramentas, persistência e integração local em um runtime tipado e testável.
@@ -133,7 +146,7 @@ O instalador mais recente para Windows (`CorviCode-setup-<versão>-win-x64.exe`)
 
 ### Instalação como CLI global (Windows)
 
-O instalador (`CorviCode-setup-<versão>-win-x64.exe`) instala em `%LOCALAPPDATA%\Programs\CorviCode` e adiciona essa pasta ao `PATH` do usuário; a desinstalação remove a entrada. Para instalar diretamente o build gerado por `build-release.cmd` (`dist/win-x64`):
+O instalador (`CorviCode-setup-<versão>-win-x64.exe`) instala em `%LOCALAPPDATA%\Programs\CorviCode` e adiciona essa pasta ao `PATH` do usuário; a desinstalação remove a entrada. Para instalar diretamente o payload gerado por `scripts/package-release.ps1 -SkipInstaller` (`artifacts/release/payload`):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1

@@ -82,28 +82,14 @@ Copy-Item -Path (Join-Path $Root "installer\THIRD_PARTY_NOTICES.md") -Destinatio
 $launcher = @'
 @echo off
 setlocal
-set "PI_BACKEND_DLL=%~dp0backend\CorviCode.exe"
 set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
 if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
 if errorlevel 1 exit /b 1
-"%~dp0tui\CorviCode.Tui.exe" %*
+"%~dp0backend\CorviCode.exe" %*
 endlocal
 '@
 Set-Content -LiteralPath (Join-Path $payload "corvi.cmd") -Value $launcher -Encoding ascii
-
-$launcherService = @'
-@echo off
-setlocal
-set "PI_BACKEND_DLL=%~dp0backend\CorviCode.exe"
-set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
-if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
-if errorlevel 1 exit /b 1
-"%~dp0backend\CorviCode.exe" --serve
-endlocal
-'@
-Set-Content -LiteralPath (Join-Path $payload "corvi-service.cmd") -Value $launcherService -Encoding ascii
 
 if (-not $SkipInstaller) {
     $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"

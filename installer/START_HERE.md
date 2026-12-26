@@ -60,7 +60,6 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 ```text
 %LOCALAPPDATA%\CorviCode\
 ├── corvi.cmd              launcher padrão (TUI + Core no mesmo processo)
-├── corvi-service.cmd      inicia só o serviço local (--serve)
 ├── backend\              launcher .NET self-contained
 ├── tui\                  TUI .NET self-contained (Core embutido)
 ├── .env.example          modelo de configuração
@@ -73,7 +72,6 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 | Script | Uso |
 |---|---|
 | `corvi.cmd` | Padrão: abre a TUI com o Core no mesmo processo. |
-| `corvi-service.cmd` | Sobe apenas o serviço local em loopback (`--serve`). Útil para depuração ou anexar depois. |
 
 Para desinstalar o instalador, use **Adicionar ou remover programas** no Windows. No zip portátil, basta apagar a pasta extraída. Os logs gerados em `artifacts/` são removidos junto.
 

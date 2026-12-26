@@ -18,10 +18,11 @@ artifacts/
 coverage.cobertura.xml
 
 # ============================================================
-# Ferramentas de análise/empacotamento legadas (sem runtime Node)
+# Saídas de empacotamento e dependências legadas
 # ============================================================
 node_modules/
 dist/
+payload/
 
 # ============================================================
 # IDEs e editores (mantém apenas launch.json e tasks.json)

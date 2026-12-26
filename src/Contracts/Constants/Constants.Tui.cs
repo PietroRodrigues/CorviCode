@@ -210,7 +210,6 @@ public static partial class Constants
         public const int MenuHeaderLines = 2;
         public const int DraftTitleChars = 48;
         public const int CtrlCDebounceMilliseconds = 80;
-        public const int MaxTabShortcuts = 9;
         public const int ApprovalInputChars = 160;
         public const int ThinkingIntervalMilliseconds = 350;
     }

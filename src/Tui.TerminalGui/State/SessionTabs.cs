@@ -2,6 +2,7 @@
 // Origem: estado puro da TUI OpenTUI.
 // Finalidade: gerenciar abas, rótulos e drafts sem depender de UI.
 using System.Text.RegularExpressions;
+using Cst = Contracts.Constants.Constants;
 
 namespace CorviCode.Tui.State;
 
@@ -28,7 +29,6 @@ public sealed record SessionTabsState(
 public static partial class SessionTabs
 {
     private const int SessionIdMaxChars = 64;
-    private const int SessionTabLabelChars = 8;
 
     [GeneratedRegex("^[\\w.-]+$")]
     private static partial Regex SessionIdPattern();
@@ -36,7 +36,7 @@ public static partial class SessionTabs
     public static SessionTabsState CreateDraft(
         SessionTabsState state,
         string sessionId,
-        string label = "New session")
+        string label = Cst.TuiText.NewSessionLabel)
     {
         var labels = new Dictionary<string, string>(state.Labels) { [sessionId] = label };
         var drafts = state.Drafts.Contains(sessionId)
@@ -132,6 +132,8 @@ public static partial class SessionTabs
             : null;
     }
 
-    public static string ShortSessionId(string id, int maxChars = SessionTabLabelChars) =>
+    public static string ShortSessionId(
+        string id,
+        int maxChars = Cst.TuiLimits.SessionTabLabelChars) =>
         id.Length <= maxChars ? id : $"{id[..maxChars]}…";
 }

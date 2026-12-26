@@ -712,6 +712,9 @@ public sealed class TerminalGuiApplication(
         try
         {
             await bridge.SwitchModelAsync(sessionId, model, correlationId, CancellationToken.None);
+            DispatchToStore(store, new StatusAction(string.Format(
+                Cst.TuiText.ModelActiveNoticeTemplate,
+                model)));
         }
         catch (Exception exception)
         {
@@ -1048,6 +1051,7 @@ public sealed class TerminalGuiApplication(
     private async Task OpenModelPickerAsync()
     {
         IReadOnlyList<PickerItem> items;
+        DispatchToStore(ActiveStore, new StatusAction(Cst.TuiText.ModelLoading));
         try
         {
             var models = await bridge.ListModelsAsync(_tabs.ActiveId, CancellationToken.None);
