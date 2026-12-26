@@ -33,57 +33,68 @@ function descend(state: CommandMenuState, commands: readonly string[]): CommandM
 }
 
 describe('menu de comandos "/"', () => {
-  it("oferece a árvore raiz completa em português simples", () => {
+  it("oferece a árvore raiz com rótulo à esquerda e estado ativo à direita", () => {
     const state = open()
-    const commands = visibleItems(state).map(item => item.label)
+    const rows = visibleItems(state)
 
-    expect(commands).toEqual([
-      "/model",
-      "/providers",
-      "/models",
-      "/local-models",
-      "/agents",
-      "/session",
-      "/system"
+    expect(rows.map(item => item.label)).toEqual([
+      "Modelos & Provedores",
+      "Agentes",
+      "Sessões",
+      "Sistema",
+      "Sair"
     ])
-    expect(visibleItems(state)[1].detail).toBe("Conectar e ver provedores")
+    expect(rows.map(item => item.detail)).toEqual([
+      `[${initialCommandMenuState.model} · ${initialCommandMenuState.runtime}]`,
+      `[${initialCommandMenuState.agent}]`,
+      `[${initialCommandMenuState.sessionLabel}]`,
+      "system",
+      "exit"
+    ])
   })
 
-  it("navega por setas e Enter pelos subcomandos", () => {
+  it("navega por setas e Enter pelos subcomandos com comando técnico à direita", () => {
     let state = open()
     state = reduceCommandMenu(state, { kind: "down" })
-    expect(state.index).toBe(1)
     state = reduceCommandMenu(state, { kind: "down" })
-    expect(state.index).toBe(2)
+    state = reduceCommandMenu(state, { kind: "down" })
+    expect(state.index).toBe(3)
 
     state = reduceCommandMenu(state, { kind: "enter" })
-    expect(state.path).toEqual(["models"])
-    // Dentro do submenu o prefixo já está no cabeçalho; a linha usa o nome curto.
-    expect(visibleItems(state).map(item => item.label)).toEqual(["providers", "active"])
-    expect(visibleItems(state).map(item => item.command)).toEqual([
-      "/models/providers",
-      "/models/active"
+    expect(state.path).toEqual(["system"])
+    // Dentro do submenu: rótulo claro à esquerda, segmento técnico à direita.
+    expect(visibleItems(state).map(item => item.label)).toEqual([
+      "Aparência",
+      "Atalhos de teclado",
+      "Diagnóstico do Harness"
+    ])
+    expect(visibleItems(state).map(item => item.detail)).toEqual([
+      "theme",
+      "keys",
+      "doctor"
     ])
 
     state = reduceCommandMenu(state, { kind: "enter" })
-    expect(state.path).toEqual(["models", "providers"])
-    expect(visibleItems(state).map(item => item.id)).toContain("/models/ollama")
-    expect(visibleItems(state).map(item => item.id)).toContain("/models/pc")
+    expect(state.path).toEqual(["system", "theme"])
+    expect(visibleItems(state).map(item => item.id)).toEqual([
+      "/system/theme/colors",
+      "/system/theme/density"
+    ])
   })
 
   it("filtra por Search e reinicia a seleção", () => {
     let state = open()
     state = reduceCommandMenu(state, { kind: "down" })
-    state = reduceCommandMenu(state, { kind: "type", value: "local" })
+    state = reduceCommandMenu(state, { kind: "type", value: "agentes" })
 
     expect(state.index).toBe(0)
-    expect(visibleItems(state).map(item => item.label)).toEqual(["/local-models"])
+    expect(visibleItems(state).map(item => item.label)).toEqual(["Agentes"])
   })
 
   it("Esc volta um nível e depois fecha", () => {
-    let state = open("prov")
+    let state = open("modelos")
     state = reduceCommandMenu(state, { kind: "enter" })
-    expect(state.path).toEqual(["providers"])
+    expect(state.path).toEqual(["modelos"])
 
     state = reduceCommandMenu(state, { kind: "escape" })
     expect(state.path).toEqual([])
@@ -94,11 +105,8 @@ describe('menu de comandos "/"', () => {
   })
 
   it("filtra listas de seleção e agrupa por subtítulos", () => {
-    let state = open("local")
-    state = reduceCommandMenu(state, { kind: "enter" })
-    state = descend(state, ["/local-models/list"])
-
-    expect(state.path).toEqual(["local-models", "list"])
+    let state = descend(open(), ["/modelos", "/modelos/local-models", "/modelos/local-models/list"])
+    expect(state.path).toEqual(["modelos", "local-models", "list"])
     expect(selectionGroups(state).map(group => group.title)).toEqual([
       "Modelos no PC",
       "Ollama · não quantizados",
@@ -110,53 +118,68 @@ describe('menu de comandos "/"', () => {
     expect(selectionGroups(state).map(group => group.title)).toEqual(["Modelos no PC"])
   })
 
-  it("mantém a opção de adicionar modelo do PC no topo de /local-models/add", () => {
-    let state = open("local")
-    state = reduceCommandMenu(state, { kind: "enter" })
-    state = descend(state, ["/local-models/add"])
+  it("mantém a opção de baixar modelo no topo de /modelos/local-models/pull", () => {
+    let state = descend(open(), ["/modelos", "/modelos/local-models", "/modelos/local-models/pull"])
 
     expect(visibleItems(state)[0]).toMatchObject({
-      id: "add-local-model",
-      label: "Adicionar modelo do PC"
+      id: "pull-local-model",
+      label: "Baixar novo modelo (ollama pull)",
+      detail: "pull"
     })
 
-    state = reduceCommandMenu(state, { kind: "localAddType", value: "C:/modelos" })
+    state = reduceCommandMenu(state, { kind: "localAddType", value: "qwen3:8b" })
     state = reduceCommandMenu(state, { kind: "enter" })
-    expect(state.localAddPath).toBe("C:/modelos")
+    expect(state.localAddPath).toBe("qwen3:8b")
     expect(state.localAddBrowse).toBe(true)
   })
 
-  it("seleciona provedor, modelo e programa apenas no estado visual", () => {
-    let state = open("prov")
-    state = reduceCommandMenu(state, { kind: "enter" })
-    state = descend(state, ["/providers/list"])
+  it("seleciona provedor e modelo apenas no estado visual", () => {
+    let state = descend(open(), ["/modelos", "/modelos/providers", "/modelos/providers/list"])
     state = reduceCommandMenu(state, { kind: "down" })
     state = reduceCommandMenu(state, { kind: "enter" })
     expect(state.provider).toBe("NVIDIA")
     expect(state.model).toBe(initialCommandMenuState.model)
 
-    state = open("local", state)
-    state = reduceCommandMenu(state, { kind: "enter" })
-    state = descend(state, ["/local-models/app"])
-    state = reduceCommandMenu(state, { kind: "down" })
-    state = reduceCommandMenu(state, { kind: "enter" })
-    expect(state.runtime).toBe("LM Studio")
-
-    state = open("local", state)
-    state = reduceCommandMenu(state, { kind: "enter" })
-    state = descend(state, ["/local-models/list"])
+    state = descend(open(), ["/modelos", "/modelos/local-models", "/modelos/local-models/list"])
     state = reduceCommandMenu(state, { kind: "type", value: "IQ2" })
     state = reduceCommandMenu(state, { kind: "enter" })
     expect(state.model).toBe("qwen3-6b-iq2-local")
   })
 
-  it("mostra rótulos curtos e o caminho atual no cabeçalho dos submenus", () => {
-    const expected: Record<string, readonly string[]> = {
-      "/agents": ["list", "behavior"],
-      "/session": ["open", "new", "close", "copy", "clear", "summarize"],
-      "/system": ["appearance", "settings", "health"],
-      "/system/settings": ["current", "tools"],
-      "/system/settings/tools": ["list", "safety"]
+  it("troca o agente ativo e marca o estado na raiz", () => {
+    let state = descend(open(), ["/agents", "/agents/switch"])
+    state = reduceCommandMenu(state, { kind: "down" })
+    state = reduceCommandMenu(state, { kind: "enter" })
+    expect(state.agent).toBe("build")
+    expect(state.open).toBe(false)
+
+    const root = open("", { ...initialCommandMenuState, agent: state.agent })
+    expect(visibleItems(root)[1].detail).toBe("[build]")
+  })
+
+  it("mostra os rótulos claros e o caminho atual no cabeçalho dos submenus", () => {
+    const expected: Record<string, readonly (readonly [string, string])[]> = {
+      "/agents": [
+        ["Trocar agente ativo", "switch"],
+        ["Subagentes", "subagents"],
+        ["Comportamento & Regras", "rules"]
+      ],
+      "/session": [
+        ["Nova sessão", "new"],
+        ["Retomar sessão salva", "resume"],
+        ["Renomear sessão atual", "rename"],
+        ["Limpar mensagens da conversa", "clear"],
+        ["Inspecionar contexto e tokens", "context"]
+      ],
+      "/system": [
+        ["Aparência", "theme"],
+        ["Atalhos de teclado", "keys"],
+        ["Diagnóstico do Harness", "doctor"]
+      ],
+      "/system/doctor": [
+        ["Status do backend .NET 11", "backend"],
+        ["Logs recentes / versão", "logs"]
+      ]
     }
 
     for (const [command, children] of Object.entries(expected)) {
@@ -167,34 +190,20 @@ describe('menu de comandos "/"', () => {
       const state = descend(open(), path)
 
       expect(menuHeaderLabel(state)).toBe(`${command} · ${children.length} item(ns)`)
-      expect(visibleItems(state).map(item => item.label)).toEqual([...children])
-      expect(visibleItems(state).map(item => item.command)).toEqual(
-        children.map(child => `${command}/${child}`)
+      expect(visibleItems(state).map(item => item.label)).toEqual(
+        children.map(([label]) => label)
+      )
+      expect(visibleItems(state).map(item => item.detail)).toEqual(
+        children.map(([, segment]) => segment)
       )
     }
   })
 
-  it("mantém os comandos completos na raiz", () => {
-    const state = open()
-
-    expect(menuHeaderLabel(state)).toBe("/ · 7 item(ns)")
-    expect(visibleItems(state).map(item => item.label)).toEqual([
-      "/model",
-      "/providers",
-      "/models",
-      "/local-models",
-      "/agents",
-      "/session",
-      "/system"
-    ])
-  })
-
   it("entrega as ações de sessão ao controlador e fecha o menu", () => {
     const expected = [
-      ["/session/open", COMMANDS.sessionActions.open],
+      ["/session/resume", COMMANDS.sessionActions.open],
       ["/session/new", COMMANDS.sessionActions.new],
-      ["/session/close", COMMANDS.sessionActions.close],
-      ["/session/copy", COMMANDS.sessionActions.copy],
+      ["/session/rename", COMMANDS.sessionActions.rename],
       ["/session/clear", COMMANDS.sessionActions.clear]
     ] as const
     const parent = descend(open(), ["/session"])
@@ -207,10 +216,20 @@ describe('menu de comandos "/"', () => {
     }
   })
 
-  it("mantém o resumo como painel visual, sem ação de sessão", () => {
-    const state = descend(open(), ["/session", "/session/summarize"])
+  it("define o modelo como padrão e encerra pelo menu Sair", () => {
+    const defaultModel = select(descend(open(), ["/modelos", "/modelos/model"]), "/modelos/model/default")
+    expect(defaultModel.open).toBe(false)
+    expect(defaultModel.pendingSessionAction).toBe(COMMANDS.sessionActions.modelDefault)
 
-    expect(state.path).toEqual(["session", "summarize"])
+    const quit = select(descend(open(), ["/exit"]), "/exit/quit")
+    expect(quit.open).toBe(false)
+    expect(quit.pendingSessionAction).toBe(COMMANDS.sessionActions.quit)
+  })
+
+  it("mantém o contexto como painel visual, sem ação de sessão", () => {
+    const state = descend(open(), ["/session", "/session/context"])
+
+    expect(state.path).toEqual(["session", "context"])
     expect(state.open).toBe(true)
     expect(state.pendingSessionAction).toBeUndefined()
 
@@ -219,29 +238,59 @@ describe('menu de comandos "/"', () => {
     expect(closed.pendingSessionAction).toBeUndefined()
   })
 
-  it("alterna ferramentas individualmente e preserva o estado na sessão", () => {
-    let state = descend(open(), [
-      "/system",
-      "/system/settings",
-      "/system/settings/tools",
-      "/system/settings/tools/list"
-    ])
-    const initial = [...state.enabledTools]
+  it("abre o modelo ativo como painel de seleção e pede a lista ao controlador", () => {
+    const state = descend(open(), ["/modelos", "/modelos/model", "/modelos/model/select"])
 
-    expect(initial).toContain("read_file")
-    expect(initial).not.toContain("execute_shell")
-
-    state = reduceCommandMenu(state, { kind: "enter" })
     expect(state.open).toBe(true)
-    expect(state.enabledTools).not.toContain("read_file")
+    expect(state.path).toEqual(["modelos", "model", "select"])
+    expect(state.pendingSessionAction).toBeUndefined()
+    expect(state.pendingModelListRequest).toBe(true)
+    expect(state.ollamaModelsLoading).toBe(true)
+  })
 
+  it("lista modelos do Ollama no SelectionPanel e entrega a troca ao controlador", () => {
+    let state = descend(open(), ["/modelos", "/modelos/model", "/modelos/model/select"])
+    state = reduceCommandMenu(state, { kind: "modelListRequestConsumed" })
+    expect(state.pendingModelListRequest).toBe(false)
+
+    state = reduceCommandMenu(state, {
+      kind: "modelListLoaded",
+      models: [
+        { name: "llama3.2:3b", sizeBytes: 2_000_000_000, quantization: "Q8_0", active: false },
+        { name: "qwen3:4b", sizeBytes: 2_600_000_000, quantization: "Q4_K_M", active: true }
+      ],
+      activeModel: "qwen3:4b"
+    })
+
+    expect(state.ollamaModelsLoading).toBe(false)
+    expect(state.model).toBe("qwen3:4b")
+    expect(selectionGroups(state).map(group => group.title)).toEqual([
+      "Modelos instalados no Ollama"
+    ])
+    expect(visibleItems(state).map(item => [item.id, item.label, item.detail, item.active])).toEqual([
+      ["llama3.2:3b", "llama3.2:3b", "2.0 GB · Q8_0", false],
+      ["qwen3:4b", "qwen3:4b", "2.6 GB · Q4_K_M", true]
+    ])
+
+    state = reduceCommandMenu(state, { kind: "down" })
     state = reduceCommandMenu(state, { kind: "enter" })
-    expect([...state.enabledTools].sort()).toEqual([...initial].sort())
-
-    state = reduceCommandMenu(state, { kind: "close" })
     expect(state.open).toBe(false)
-    expect([...state.enabledTools].sort()).toEqual([...initial].sort())
+    expect(state.model).toBe("qwen3:4b")
+    expect(state.pendingModelSwitch).toBe("qwen3:4b")
+  })
+
+  it("reporta falha ao consultar o Ollama sem perder o modelo ativo", () => {
+    let state = descend(open(), ["/modelos", "/modelos/model", "/modelos/model/select"])
+    state = reduceCommandMenu(state, {
+      kind: "modelListFailed",
+      message: "Ollama offline ou indisponivel. O modelo ativo foi mantido."
+    })
+
+    expect(state.ollamaModelsLoading).toBe(false)
+    expect(state.ollamaModels).toEqual([])
+    expect(state.ollamaModelsError).toBe(
+      "Ollama offline ou indisponivel. O modelo ativo foi mantido."
+    )
+    expect(state.model).toBe(initialCommandMenuState.model)
   })
 })
-
-

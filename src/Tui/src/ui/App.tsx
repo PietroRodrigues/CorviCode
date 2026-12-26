@@ -69,15 +69,9 @@ import {
 } from "./commandMenuState"
 import { InputBar } from "./InputBar"
 import {
-  initialModelPickerState,
-  modelPickerRows,
   parseModelCommand,
-  reduceModelPicker,
-  resolveModelSwitchRequest,
-  type ModelPickerAction,
-  type ModelPickerState
+  resolveModelSwitchRequest
 } from "./modelPicker"
-import { ModelPickerModal } from "./ModelPickerModal"
 import { SessionOpenModal } from "./SessionOpenModal"
 import { StatusBar } from "./StatusBar"
 import { TabBar } from "./TabBar"
@@ -488,21 +482,26 @@ export function App() {
     setMenuState(current => reduceCommandMenu(current, action))
   }
 
-  const [modelPicker, setModelPicker] = createSignal<ModelPickerState>(initialModelPickerState)
   const [lastModelList, setLastModelList] = createSignal<ModelListResultPayload | undefined>(
     undefined
   )
-  const modelPickerOpen = () => modelPicker().open
-
-  const sendModelPickerAction = (action: ModelPickerAction) => {
-    setModelPicker(current => reduceModelPicker(current, action))
-  }
 
   const openModelPicker = () => {
-    setMenuState(current => reduceCommandMenu(current, { kind: COMMANDS.actionKinds.close }))
     if (inputRef) inputRef.value = TEXT.common.empty
-    sendModelPickerAction({ kind: COMMANDS.actionKinds.modelOpen })
-    controller.openModelPicker()
+    setMenuState(current => ({
+      ...reduceCommandMenu(current, { kind: COMMANDS.actionKinds.close }),
+      open: true,
+      path: [
+        COMMANDS.segments.modelos,
+        COMMANDS.segments.model,
+        COMMANDS.segments.select
+      ],
+      query: TEXT.common.empty,
+      index: LIMITS.zero,
+      pendingModelListRequest: true,
+      ollamaModelsLoading: true,
+      ollamaModelsError: TEXT.common.empty
+    }))
   }
 
   const applyInputResult = (result: CommandInputResult) => {
@@ -577,7 +576,7 @@ export function App() {
 
   const viewPort: ControllerViewPort = {
     focusInput: () => {
-      if (!menuState().apiKey && !sessionModalOpen() && !modelPickerOpen()) inputRef?.focus()
+      if (!menuState().apiKey && !sessionModalOpen()) inputRef?.focus()
     },
     close: async () => {
       // Destrói o renderer e aguarda o flush de restauração do terminal.
@@ -620,14 +619,18 @@ export function App() {
     onSessionDeleted: sessionId => removeTab(sessionId),
     onModelsLoaded: (result, activeModel) => {
       setLastModelList(result)
-      sendModelPickerAction({
-        kind: COMMANDS.actionKinds.modelLoaded,
-        result,
-        activeModel
+      sendMenuAction({
+        kind: COMMANDS.actionKinds.modelListLoaded,
+        models: result.models,
+        activeModel,
+        error: result.ok ? TEXT.common.empty : result.error ?? TEXT.modelPicker.offline
       })
     },
     onModelSwitched: model => showNotice(`${TEXT.notices.modelSwitchedPrefix}${model}`),
-    onModelError: message => showNotice(message),
+    onModelError: message => {
+      showNotice(message)
+      sendMenuAction({ kind: COMMANDS.actionKinds.modelListFailed, message })
+    },
     onSigint: () => handleCtrlC(),
     logger: getFileLogger()
   })
@@ -691,27 +694,7 @@ export function App() {
   const sessionChoices = () => sessionSuggestions(store.sessions(), sessionQuery())
 
   const focusChat = () => {
-    if (!menuState().apiKey && !sessionModalOpen() && !modelPickerOpen()) inputRef?.focus()
-  }
-
-  const closeModelPicker = () => {
-    sendModelPickerAction({ kind: COMMANDS.actionKinds.modelClose })
-    focusChat()
-  }
-
-  const pickModel = (name: string) => {
-    closeModelPicker()
-    controller.switchModel(name)
-  }
-
-  const typeModelQuery = (value: string) => {
-    sendModelPickerAction({ kind: COMMANDS.actionKinds.modelType, value })
-  }
-
-  const submitModelPicker = () => {
-    const rows = modelPickerRows(modelPicker())
-    const selected = rows[modelPicker().index]?.entry.name
-    if (selected) pickModel(selected)
+    if (!menuState().apiKey && !sessionModalOpen()) inputRef?.focus()
   }
 
   const closeSessionModal = () => {
@@ -892,32 +875,52 @@ export function App() {
     showNotice(TEXT.notices.invalidSessionId)
   }
 
-  // Ações escolhidas no menu /session são traduzidas aqui, no controlador.
+  createEffect(() => {
+    if (menuState().pendingModelListRequest) {
+      sendMenuAction({ kind: COMMANDS.actionKinds.modelListRequestConsumed })
+      controller.openModelPicker()
+    }
+  })
+
+  createEffect(() => {
+    const model = menuState().pendingModelSwitch
+    if (!model) return
+
+    sendMenuAction({ kind: COMMANDS.actionKinds.modelSwitchConsumed })
+    controller.switchModel(model)
+  })
+
   createEffect(() => {
     const action = menuState().pendingSessionAction
     if (!action) return
 
     sendMenuAction({ kind: COMMANDS.actionKinds.sessionActionConsumed })
     switch (action) {
-      case COMMANDS.sessionActions.model:
-        openModelPicker()
-        break
       case COMMANDS.sessionActions.open:
         openSessionModal()
         break
       case COMMANDS.sessionActions.new:
         newTab()
         break
-      case COMMANDS.sessionActions.close:
-        closeActiveTab()
-        break
-      case COMMANDS.sessionActions.copy:
-        copyActiveSessionId()
+      case COMMANDS.sessionActions.rename:
+        showNotice(TEXT.notices.sessionRenamed)
         break
       case COMMANDS.sessionActions.clear:
         controller.clearContext()
         break
+      case COMMANDS.sessionActions.modelDefault:
+        showNotice(TEXT.notices.modelDefaultSaved)
+        break
+      case COMMANDS.sessionActions.quit:
+        controller.requestExit()
+        break
     }
+  })
+
+  // O item raiz "Sessões" mostra à direita o rótulo da aba ativa.
+  createEffect(() => {
+    const label = tabs().labels[tabs().activeId] ?? TEXT.tabs.newSession
+    sendMenuAction({ kind: COMMANDS.actionKinds.sessionLabelChanged, value: label })
   })
 
   let sessionModalWasOpen = false
@@ -925,15 +928,6 @@ export function App() {
     const open = sessionModalOpen()
     if (open === sessionModalWasOpen) return
     sessionModalWasOpen = open
-    if (open) inputRef?.blur()
-    else focusChat()
-  })
-
-  let modelPickerWasOpen = false
-  createEffect(() => {
-    const open = modelPickerOpen()
-    if (open === modelPickerWasOpen) return
-    modelPickerWasOpen = open
     if (open) inputRef?.blur()
     else focusChat()
   })
@@ -1000,24 +994,6 @@ export function App() {
     if (key.ctrl && key.name === COMMANDS.keys.copy) {
       key.preventDefault()
       handleCtrlC()
-      return
-    }
-
-    if (modelPickerOpen()) {
-      if (key.name === COMMANDS.keys.escape || key.name === COMMANDS.keys.esc) {
-        key.preventDefault()
-        closeModelPicker()
-        return
-      }
-      if (key.name === COMMANDS.keys.up) {
-        key.preventDefault()
-        sendModelPickerAction({ kind: COMMANDS.actionKinds.modelUp })
-        return
-      }
-      if (key.name === COMMANDS.keys.down) {
-        key.preventDefault()
-        sendModelPickerAction({ kind: COMMANDS.actionKinds.modelDown })
-      }
       return
     }
 
@@ -1158,15 +1134,6 @@ export function App() {
           minHeight: LAYOUT.zero
         }}
       >
-        <Show when={modelPickerOpen()}>
-          <ModelPickerModal
-            state={modelPicker()}
-            onType={typeModelQuery}
-            onSubmit={submitModelPicker}
-            onCancel={closeModelPicker}
-            onPick={pickModel}
-          />
-        </Show>
         <Show when={sessionModalOpen()}>
           <SessionOpenModal
             query={sessionQuery()}

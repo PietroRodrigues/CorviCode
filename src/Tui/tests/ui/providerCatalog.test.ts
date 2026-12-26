@@ -1,15 +1,14 @@
 import { describe, expect, it } from "bun:test"
 import {
+  catalogFor,
   filterCatalogItems,
   filterProviderCatalog,
   groupCatalogItems,
+  INFO_PANELS,
   LOCAL_ADD_OPTION,
   LOCAL_MODELS,
-  MODEL_PROVIDERS,
-  PROGRAMS,
   PROVIDER_CATALOG,
-  PROVIDERS,
-  SETTINGS_INFO
+  PROVIDERS
 } from "../../src/ui/providerCatalog"
 
 describe("catálogo visual de provedores e modelos", () => {
@@ -46,19 +45,14 @@ describe("catálogo visual de provedores e modelos", () => {
     expect(groupCatalogItems(PROVIDER_CATALOG, "inexistente")).toEqual([])
   })
 
-  it("expõe conjuntos separados para provedores, modelos, programas e configurações", () => {
+  it("expõe conjuntos separados para provedores, modelos, agentes e subagentes", () => {
     expect(PROVIDERS.map(item => item.label)).toEqual(["Ollama (Local)", "NVIDIA", "OpenCode"])
     expect(LOCAL_MODELS.every(item => item.group.includes("Modelos") || item.group.startsWith("Ollama"))).toBe(true)
-    expect(PROGRAMS.map(item => item.label)).toEqual([
-      "Ollama",
-      "LM Studio",
-      "llama.cpp",
-      "ONNX Runtime"
-    ])
-    expect(MODEL_PROVIDERS.map(item => item.id)).toContain("pc")
-    expect(SETTINGS_INFO.map(info => info.label)).toContain("Janela de contexto")
+    expect(catalogFor("agents").map(item => item.id)).toEqual(["geral", "build", "plan"])
+    expect(catalogFor("subagents").map(item => item.id)).toEqual(["reader", "writer", "reviewer"])
+    expect(INFO_PANELS.sessionContext.map(info => info.label)).toContain("Janela de contexto")
     expect(filterCatalogItems(LOCAL_MODELS, "q4").length).toBeGreaterThan(0)
-    expect(LOCAL_ADD_OPTION.label).toBe("Adicionar modelo do PC")
+    expect(LOCAL_ADD_OPTION.label).toBe("Baixar novo modelo (ollama pull)")
   })
 })
 

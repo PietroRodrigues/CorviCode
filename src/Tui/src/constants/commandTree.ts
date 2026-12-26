@@ -1,231 +1,277 @@
 // Árvore visual do menu "/" da TUI.
 // Origem: menu de comandos exibido no terminal
 // Finalidade: navegação local; ações reais são despachadas pelo controlador.
+// Convenção: "description" é o rótulo claro à esquerda; o lado direito da
+// linha exibe o segmento técnico (ou o estado ativo, calculado no reducer).
 export const COMMAND_TREE = [
-    {
-      segment: "model",
-      command: "/model",
-      description: "Listar e trocar modelos do Ollama",
-      kind: "action",
-      action: "model"
-    },
-    {
-      segment: "providers",
-      command: "/providers",
-      description: "Conectar e ver provedores",
-      kind: "group",
-      children: [
-        {
-          segment: "list",
-          command: "/providers/list",
-          description: "Ver provedores disponíveis",
-          kind: "selection",
-          source: "providers"
-        },
-        {
-          segment: "connect",
-          command: "/providers/connect",
-          description: "Conectar um provedor",
-          kind: "connect",
-          source: "providers"
-        },
-        {
-          segment: "status",
-          command: "/providers/status",
-          description: "Status dos provedores",
-          kind: "info",
-          source: "providerStatus"
-        }
-      ]
-    },
-    {
-      segment: "models",
-      command: "/models",
-      description: "Escolher modelos e provedores",
-      kind: "group",
-      children: [
-        {
-          segment: "providers",
-          command: "/models/providers",
-          description: "Modelos por provedor",
-          kind: "group",
-          dynamic: "modelProviders"
-        },
-        {
-          segment: "active",
-          command: "/models/active",
-          description: "Modelo ativo",
-          kind: "selection",
-          source: "models"
-        }
-      ]
-    },
-    {
-      segment: "local-models",
-      command: "/local-models",
-      description: "Modelos e programas no PC",
-      kind: "group",
-      children: [
-        {
-          segment: "app",
-          command: "/local-models/app",
-          description: "Programa que roda a IA",
-          kind: "selection",
-          source: "programs"
-        },
-        {
-          segment: "list",
-          command: "/local-models/list",
-          description: "Ver modelos locais",
-          kind: "selection",
-          source: "localModels"
-        },
-        {
-          segment: "add",
-          command: "/local-models/add",
-          description: "Adicionar modelo do PC",
-          kind: "local-add"
-        },
-        {
-          segment: "scan",
-          command: "/local-models/scan",
-          description: "Procurar modelos (visual)",
-          kind: "info",
-          source: "localScan"
-        }
-      ]
-    },
-    {
-      segment: "agents",
-      command: "/agents",
-      description: "Agentes e comportamento",
-      kind: "group",
-      children: [
-        {
-          segment: "list",
-          command: "/agents/list",
-          description: "Ver agentes",
-          kind: "selection",
-          source: "agents"
-        },
-        {
-          segment: "behavior",
-          command: "/agents/behavior",
-          description: "Comportamento do agente",
-          kind: "selection",
-          source: "behaviors"
-        }
-      ]
-    },
-    {
-      segment: "session",
-      command: "/session",
-      description: "Sessões da conversa",
-      kind: "group",
-      children: [
-        {
-          segment: "open",
-          command: "/session/open",
-          description: "Abrir sessão por ID",
-          kind: "action",
-          action: "open"
-        },
-        {
-          segment: "new",
-          command: "/session/new",
-          description: "Nova sessão em outra aba",
-          kind: "action",
-          action: "new"
-        },
-        {
-          segment: "close",
-          command: "/session/close",
-          description: "Fechar a aba atual",
-          kind: "action",
-          action: "close"
-        },
-        {
-          segment: "copy",
-          command: "/session/copy",
-          description: "Copiar o ID da aba atual",
-          kind: "action",
-          action: "copy"
-        },
-        {
-          segment: "clear",
-          command: "/session/clear",
-          description: "Limpar a conversa atual",
-          kind: "action",
-          action: "clear"
-        },
-        {
-          segment: "summarize",
-          command: "/session/summarize",
-          description: "Resumir sessão (visual)",
-          kind: "info",
-          source: "sessionSummarize"
-        }
-      ]
-    },
-    {
-      segment: "system",
-      command: "/system",
-      description: "Aparência e sistema",
-      kind: "group",
-      children: [
-        {
-          segment: "appearance",
-          command: "/system/appearance",
-          description: "Aparência da TUI",
-          kind: "selection",
-          source: "appearances"
-        },
-        {
-          segment: "settings",
-          command: "/system/settings",
-          description: "Configurações e ferramentas",
-          kind: "group",
-          children: [
-            {
-              segment: "current",
-              command: "/system/settings/current",
-              description: "Configurações atuais",
-              kind: "info",
-              source: "systemSettings"
-            },
-            {
-              segment: "tools",
-              command: "/system/settings/tools",
-              description: "Ferramentas e segurança",
-              kind: "group",
-              children: [
-                {
-                  segment: "list",
-                  command: "/system/settings/tools/list",
-                  description: "Ativar ou desativar ferramentas",
-                  kind: "selection",
-                  source: "tools"
-                },
-                {
-                  segment: "safety",
-                  command: "/system/settings/tools/safety",
-                  description: "Regras de segurança",
-                  kind: "info",
-                  source: "toolSafety"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          segment: "health",
-          command: "/system/health",
-          description: "Saúde do sistema",
-          kind: "info",
-          source: "systemHealth"
-        }
-      ]
-    }
+  {
+    segment: "modelos",
+    command: "/modelos",
+    description: "Modelos & Provedores",
+    kind: "group",
+    children: [
+      {
+        segment: "model",
+        command: "/modelos/model",
+        description: "Modelo ativo",
+        kind: "group",
+        children: [
+          {
+            segment: "select",
+            command: "/modelos/model/select",
+            description: "Selecionar modelo (/api/tags)",
+            kind: "selection",
+            source: "ollamaModels"
+          },
+          {
+            segment: "params",
+            command: "/modelos/model/params",
+            description: "Parâmetros de execução (num_ctx / think)",
+            kind: "info",
+            source: "modelParams"
+          },
+          {
+            segment: "default",
+            command: "/modelos/model/default",
+            description: "Definir como padrão",
+            kind: "action",
+            action: "modelDefault"
+          }
+        ]
+      },
+      {
+        segment: "providers",
+        command: "/modelos/providers",
+        description: "Provedores",
+        kind: "group",
+        children: [
+          {
+            segment: "list",
+            command: "/modelos/providers/list",
+            description: "Ver provedores disponíveis",
+            kind: "selection",
+            source: "providers"
+          },
+          {
+            segment: "connect",
+            command: "/modelos/providers/connect",
+            description: "Conectar um provedor",
+            kind: "connect",
+            source: "providers"
+          },
+          {
+            segment: "status",
+            command: "/modelos/providers/status",
+            description: "Status dos provedores",
+            kind: "info",
+            source: "providerStatus"
+          }
+        ]
+      },
+      {
+        segment: "local-models",
+        command: "/modelos/local-models",
+        description: "Modelos locais (Ollama)",
+        kind: "group",
+        children: [
+          {
+            segment: "list",
+            command: "/modelos/local-models/list",
+            description: "Modelos baixados no PC",
+            kind: "selection",
+            source: "localModels"
+          },
+          {
+            segment: "pull",
+            command: "/modelos/local-models/pull",
+            description: "Baixar novo modelo (ollama pull)",
+            kind: "local-add"
+          },
+          {
+            segment: "endpoint",
+            command: "/modelos/local-models/endpoint",
+            description: "Endpoint do Ollama",
+            kind: "info",
+            source: "ollamaEndpoint"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    segment: "agents",
+    command: "/agents",
+    description: "Agentes",
+    kind: "group",
+    children: [
+      {
+        segment: "switch",
+        command: "/agents/switch",
+        description: "Trocar agente ativo",
+        kind: "selection",
+        source: "agents"
+      },
+      {
+        segment: "subagents",
+        command: "/agents/subagents",
+        description: "Subagentes",
+        kind: "selection",
+        source: "subagents"
+      },
+      {
+        segment: "rules",
+        command: "/agents/rules",
+        description: "Comportamento & Regras",
+        kind: "group",
+        children: [
+          {
+            segment: "prompt",
+            command: "/agents/rules/prompt",
+            description: "Ver prompt de sistema",
+            kind: "info",
+            source: "agentPrompt"
+          },
+          {
+            segment: "permissions",
+            command: "/agents/rules/permissions",
+            description: "Permissões de ferramentas",
+            kind: "info",
+            source: "toolSafety"
+          },
+          {
+            segment: "steps",
+            command: "/agents/rules/steps",
+            description: "Limite de passos do loop",
+            kind: "info",
+            source: "agentSteps"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    segment: "session",
+    command: "/session",
+    description: "Sessões",
+    kind: "group",
+    children: [
+      {
+        segment: "new",
+        command: "/session/new",
+        description: "Nova sessão",
+        kind: "action",
+        action: "new"
+      },
+      {
+        segment: "resume",
+        command: "/session/resume",
+        description: "Retomar sessão salva",
+        kind: "action",
+        action: "open"
+      },
+      {
+        segment: "rename",
+        command: "/session/rename",
+        description: "Renomear sessão atual",
+        kind: "action",
+        action: "rename"
+      },
+      {
+        segment: "clear",
+        command: "/session/clear",
+        description: "Limpar mensagens da conversa",
+        kind: "action",
+        action: "clear"
+      },
+      {
+        segment: "context",
+        command: "/session/context",
+        description: "Inspecionar contexto e tokens",
+        kind: "info",
+        source: "sessionContext"
+      }
+    ]
+  },
+  {
+    segment: "system",
+    command: "/system",
+    description: "Sistema",
+    kind: "group",
+    children: [
+      {
+        segment: "theme",
+        command: "/system/theme",
+        description: "Aparência",
+        kind: "group",
+        children: [
+          {
+            segment: "colors",
+            command: "/system/theme/colors",
+            description: "Tema / cores da TUI",
+            kind: "selection",
+            source: "appearances"
+          },
+          {
+            segment: "density",
+            command: "/system/theme/density",
+            description: "Densidade do HUD",
+            kind: "info",
+            source: "hudDensity"
+          }
+        ]
+      },
+      {
+        segment: "keys",
+        command: "/system/keys",
+        description: "Atalhos de teclado",
+        kind: "group",
+        children: [
+          {
+            segment: "help",
+            command: "/system/keys/help",
+            description: "Ver mapa de teclas",
+            kind: "info",
+            source: "keymap"
+          }
+        ]
+      },
+      {
+        segment: "doctor",
+        command: "/system/doctor",
+        description: "Diagnóstico do Harness",
+        kind: "group",
+        children: [
+          {
+            segment: "backend",
+            command: "/system/doctor/backend",
+            description: "Status do backend .NET 11",
+            kind: "info",
+            source: "systemHealth"
+          },
+          {
+            segment: "logs",
+            command: "/system/doctor/logs",
+            description: "Logs recentes / versão",
+            kind: "info",
+            source: "systemLogs"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    segment: "exit",
+    command: "/exit",
+    description: "Sair",
+    kind: "group",
+    children: [
+      {
+        segment: "quit",
+        command: "/exit/quit",
+        description: "Encerrar CorviCode",
+        kind: "action",
+        action: "quit"
+      }
+    ]
+  }
 ] as const
-
-

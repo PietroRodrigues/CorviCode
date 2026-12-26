@@ -24,7 +24,6 @@ interface SelectionPanelProps {
   readonly pinned?: CatalogItem
   readonly pinnedPath?: string
   readonly pinnedBrowse?: boolean
-  readonly enabledIds?: readonly string[]
   readonly empty?: string
   readonly onEscape: () => void
 }
@@ -138,20 +137,8 @@ export function SelectionPanel(props: SelectionPanelProps) {
             <For each={group.rows}>
               {row => {
                 const selected = () => props.index === row.index
-                const enabled = () => props.enabledIds?.includes(row.item.id) ?? true
-                const active = () => (props.enabledIds ? enabled() : false)
-                const detail = () =>
-                  props.enabledIds
-                    ? enabled()
-                      ? TEXT.menu.toolEnabled
-                      : TEXT.menu.toolDisabled
-                    : row.item.detail
-                const color = () =>
-                  selected()
-                    ? COLORS.accent
-                    : props.enabledIds && !enabled()
-                      ? COLORS.muted
-                      : COLORS.text
+                // Rótulo claro à esquerda; detalhe técnico/estado ativo à direita.
+                const color = () => (selected() ? COLORS.accent : COLORS.text)
 
                 return (
                   <>
@@ -167,13 +154,13 @@ export function SelectionPanel(props: SelectionPanelProps) {
                     >
                       <box style={{ width: LAYOUT.labelWidth, height: LAYOUT.lineHeight }}>
                         <text
-                          content={`${markerOf(active(), selected())}${GLYPHS.space}${row.item.label}`}
+                          content={`${markerOf(false, selected())}${GLYPHS.space}${row.item.label}`}
                           fg={color()}
                         />
                       </box>
                       <box style={{ flexGrow: LAYOUT.one, height: LAYOUT.lineHeight }}>
                         <text
-                          content={detail()}
+                          content={row.item.detail}
                           fg={selected() ? COLORS.text : COLORS.muted}
                           textAlign={COMMANDS.apiValues.right}
                           style={{ width: LAYOUT.fullWidth }}
@@ -192,10 +179,7 @@ export function SelectionPanel(props: SelectionPanelProps) {
         )}
       </For>
 
-      <text
-        content={props.enabledIds ? TEXT.menu.toolsFooter : TEXT.menu.selectionFooter}
-        fg={COLORS.muted}
-      />
+      <text content={TEXT.menu.selectionFooter} fg={COLORS.muted} />
     </box>
   )
 }

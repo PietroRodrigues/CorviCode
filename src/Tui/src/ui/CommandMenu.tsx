@@ -30,6 +30,16 @@ export function CommandMenu(props: CommandMenuProps) {
     kind() === COMMANDS.nodeKinds.connect ||
     kind() === COMMANDS.nodeKinds.localAdd
   const pinned = () => (kind() === COMMANDS.nodeKinds.localAdd ? LOCAL_ADD_OPTION : undefined)
+  const isOllamaModels = () => node()?.source === COMMANDS.catalogKinds.ollamaModels
+  const selectionEmpty = () => {
+    if (!isOllamaModels()) return undefined
+    if (props.state.ollamaModelsLoading) return TEXT.modelPicker.loading
+    if (props.state.ollamaModelsError.length > LIMITS.zero) return props.state.ollamaModelsError
+    if (groups().reduce((sum, group) => sum + group.items.length, 0) === LIMITS.zero) {
+      return TEXT.modelPicker.empty
+    }
+    return undefined
+  }
 
   const bounds = createMemo(() =>
     windowBounds(props.state.index, items().length, LAYOUT.maxMenuItems))
@@ -60,8 +70,6 @@ export function CommandMenu(props: CommandMenuProps) {
     const segment = path[path.length - LIMITS.one]
     return TEXT.menu.subtitles[segment as keyof typeof TEXT.menu.subtitles] ?? segment
   }
-
-  const isToolList = () => node()?.source === COMMANDS.catalogKinds.tools
 
   return (
     <box
@@ -94,7 +102,7 @@ export function CommandMenu(props: CommandMenuProps) {
           pinned={pinned()}
           pinnedPath={props.state.localAddPath}
           pinnedBrowse={props.state.localAddBrowse}
-          enabledIds={isToolList() ? props.state.enabledTools : undefined}
+          empty={selectionEmpty()}
           onEscape={() => props.onAction({ kind: COMMANDS.actionKinds.escape })}
         />
       </Show>

@@ -1,13 +1,14 @@
 // Estado puramente local do menu "/". O reducer não conhece host nem transporte;
 // ações reais ficam pendentes no estado e são consumidas pelo App/controlador.
+// Convenção visual (menu de jogo): rótulo claro em português à esquerda e
+// comando técnico (ou estado ativo) alinhado à direita.
 import {
   COMMANDS,
   GLYPHS,
   LAYOUT,
   LIMITS,
   MODELS as MODEL_DATA,
-  TEXT,
-  TOOLS
+  TEXT
 } from "../constants"
 import {
   childrenOf,
@@ -31,6 +32,7 @@ import {
   type InfoSource,
   type SelectionGroup
 } from "./providerCatalog"
+import type { ModelListEntryPayload } from "../protocol/schema"
 
 export interface ApiKeyWindowState {
   readonly provider: string
@@ -47,12 +49,18 @@ export interface CommandMenuState {
   readonly provider: string
   readonly model: string
   readonly runtime: string
+  readonly agent: string
+  readonly sessionLabel: string
   readonly connectedProviders: readonly string[]
   readonly apiKey: ApiKeyWindowState | undefined
   readonly localAddPath: string
   readonly localAddBrowse: boolean
-  readonly enabledTools: readonly string[]
   readonly pendingSessionAction: SessionActionKind | undefined
+  readonly ollamaModels: readonly ModelListEntryPayload[]
+  readonly ollamaModelsLoading: boolean
+  readonly ollamaModelsError: string
+  readonly pendingModelSwitch: string | undefined
+  readonly pendingModelListRequest: boolean
 }
 
 export interface CommandMenuItem {
@@ -71,12 +79,18 @@ export const initialCommandMenuState: CommandMenuState = {
   provider: PROVIDERS[LIMITS.zero]?.label ?? MODEL_DATA.fallbacks.provider,
   model: LOCAL_MODELS[LIMITS.zero]?.label ?? MODEL_DATA.fallbacks.model,
   runtime: MODEL_DATA.fallbacks.runtime,
+  agent: MODEL_DATA.fallbacks.agent,
+  sessionLabel: TEXT.tabs.newSession,
   connectedProviders: [],
   apiKey: undefined,
   localAddPath: TEXT.common.empty,
   localAddBrowse: false,
-  enabledTools: [...TOOLS.enabledByDefault],
-  pendingSessionAction: undefined
+  pendingSessionAction: undefined,
+  ollamaModels: [],
+  ollamaModelsLoading: false,
+  ollamaModelsError: TEXT.common.empty,
+  pendingModelSwitch: undefined,
+  pendingModelListRequest: false
 }
 
 export type CommandMenuAction =
@@ -91,6 +105,12 @@ export type CommandMenuAction =
   | { kind: typeof COMMANDS.actionKinds.apiKeyCancel }
   | { kind: typeof COMMANDS.actionKinds.localAddType; value: string }
   | { kind: typeof COMMANDS.actionKinds.sessionActionConsumed }
+  | { kind: typeof COMMANDS.actionKinds.sessionLabelChanged; value: string }
+  | { kind: typeof COMMANDS.actionKinds.modelListRequested }
+  | { kind: typeof COMMANDS.actionKinds.modelListLoaded; models: readonly ModelListEntryPayload[]; activeModel: string; error?: string }
+  | { kind: typeof COMMANDS.actionKinds.modelListFailed; message: string }
+  | { kind: typeof COMMANDS.actionKinds.modelSwitchConsumed }
+  | { kind: typeof COMMANDS.actionKinds.modelListRequestConsumed }
 
 function closed(state: CommandMenuState): CommandMenuState {
   return {
@@ -104,46 +124,57 @@ function closed(state: CommandMenuState): CommandMenuState {
   }
 }
 
-function toggleTool(state: CommandMenuState, id: string): CommandMenuState {
-  const enabled = state.enabledTools.includes(id)
-  return {
-    ...state,
-    enabledTools: enabled
-      ? state.enabledTools.filter(tool => tool !== id)
-      : [...state.enabledTools, id]
+function formatOllamaModelDetail(entry: ModelListEntryPayload): string {
+  const parts: string[] = []
+  if (entry.sizeBytes && entry.sizeBytes > LIMITS.zero) {
+    const gigabytes = entry.sizeBytes / TEXT.modelPicker.bytesDivisor
+    parts.push(`${gigabytes.toFixed(LIMITS.one)}${TEXT.modelPicker.bytesUnit}`)
+  }
+  if (entry.quantization) parts.push(entry.quantization)
+  return parts.join(TEXT.modelPicker.separator)
+}
+
+function bracketed(value: string): string {
+  return `${TEXT.common.openBracket}${value}${TEXT.common.closeBracket}`
+}
+
+// Estado ativo exibido à direita dos itens da raiz; sem estado, o segmento.
+function rootStatus(state: CommandMenuState, segment: string): string {
+  switch (segment) {
+    case COMMANDS.segments.modelos:
+      return bracketed(`${state.model}${TEXT.common.separator}${state.runtime}`)
+    case COMMANDS.segments.agents:
+      return bracketed(state.agent)
+    case COMMANDS.segments.session:
+      return bracketed(state.sessionLabel)
+    default:
+      return segment
   }
 }
 
 function catalogItemsFor(state: CommandMenuState, source: CatalogSource): CatalogItem[] {
-  const items = [...catalogFor(source)]
-
-  // /models/<provider> mostra apenas os modelos daquele provedor.
-  if (
-    source === COMMANDS.catalogKinds.models &&
-    state.path[LIMITS.zero] === COMMANDS.segments.models &&
-    state.path.length > LIMITS.one
-  ) {
-    const providerId = state.path[state.path.length - LIMITS.one]
-    if (
-      providerId !== COMMANDS.segments.active &&
-      providerId !== COMMANDS.segments.providers
-    ) {
-      return items.filter(item => item.providerId === providerId)
-    }
+  if (source === COMMANDS.catalogKinds.ollamaModels) {
+    return state.ollamaModels.map(entry => ({
+      id: entry.name,
+      label: entry.name,
+      detail: formatOllamaModelDetail(entry),
+      group: TEXT.modelPicker.title
+    }))
   }
 
-  return items
+  return [...catalogFor(source)]
 }
 
 function isActive(state: CommandMenuState, source: CatalogSource, item: CatalogItem): boolean {
   switch (source) {
     case COMMANDS.catalogKinds.providers:
       return item.label === state.provider || state.connectedProviders.includes(item.id)
-    case COMMANDS.catalogKinds.models:
     case COMMANDS.catalogKinds.localModels:
       return item.label === state.model
-    case COMMANDS.catalogKinds.programs:
-      return item.label === state.runtime
+    case COMMANDS.catalogKinds.ollamaModels:
+      return item.id === state.model || item.label === state.model
+    case COMMANDS.catalogKinds.agents:
+      return item.id === state.agent
     default:
       return false
   }
@@ -161,12 +192,6 @@ function infoItems(state: CommandMenuState, source: InfoSource): CommandMenuItem
         active: true
       },
       {
-        id: COMMANDS.catalogKinds.runtime,
-        label: TEXT.menuInfo.pcProgram,
-        detail: state.runtime,
-        active: true
-      },
-      {
         id: COMMANDS.catalogKinds.connected,
         label: TEXT.menuInfo.connectedVisual,
         detail: state.connectedProviders.join(TEXT.common.commaSpace) || TEXT.menuInfo.none,
@@ -175,21 +200,28 @@ function infoItems(state: CommandMenuState, source: InfoSource): CommandMenuItem
     )
   }
 
-  if (source === COMMANDS.catalogKinds.systemSettings) {
-    dynamic.push(
-      {
-        id: COMMANDS.catalogKinds.provider,
-        label: TEXT.menuInfo.activeProvider,
-        detail: state.provider,
-        active: true
-      },
-      {
-        id: COMMANDS.catalogKinds.model,
-        label: TEXT.menuInfo.activeModel,
-        detail: state.model,
-        active: true
-      }
-    )
+  if (
+    source === COMMANDS.catalogKinds.modelParams ||
+    source === COMMANDS.catalogKinds.sessionContext
+  ) {
+    dynamic.push({
+      id: COMMANDS.catalogKinds.model,
+      label: TEXT.menuInfo.activeModel,
+      detail: state.model,
+      active: true
+    })
+  }
+
+  if (
+    source === COMMANDS.catalogKinds.agentPrompt ||
+    source === COMMANDS.catalogKinds.agentSteps
+  ) {
+    dynamic.push({
+      id: COMMANDS.catalogKinds.agent,
+      label: TEXT.menuInfo.activeAgent,
+      detail: state.agent,
+      active: true
+    })
   }
 
   const rows: CommandMenuItem[] = [
@@ -212,11 +244,12 @@ export function visibleItems(state: CommandMenuState): CommandMenuItem[] {
   if (state.apiKey) return []
 
   if (state.path.length === LIMITS.zero) {
+    // Raiz: rótulo em português à esquerda; estado ativo (ou segmento) à direita.
     return filterCommands(state.query).map(command => ({
       id: command.command,
       command: command.command,
-      label: command.command,
-      detail: command.description,
+      label: command.description,
+      detail: rootStatus(state, command.segment),
       active: false
     }))
   }
@@ -226,13 +259,13 @@ export function visibleItems(state: CommandMenuState): CommandMenuItem[] {
 
   if (node.kind === COMMANDS.nodeKinds.group) {
     const term = state.query.trim().toLowerCase()
-    // Dentro de um submenu o prefixo já está no cabeçalho: cada linha mostra
-    // só o nome curto (list, connect, status...), com o caminho completo em command.
+    // Submenu: o caminho já está no cabeçalho; cada linha mostra o rótulo claro
+    // à esquerda e o comando técnico (segmento) à direita.
     const children = childrenOf(node).map(child => ({
       id: child.command,
       command: child.command,
-      label: child.segment,
-      detail: child.description,
+      label: child.description,
+      detail: child.segment,
       active: false
     }))
 
@@ -365,6 +398,37 @@ export function reduceCommandMenu(
     case COMMANDS.actionKinds.sessionActionConsumed:
       return { ...state, pendingSessionAction: undefined }
 
+    case COMMANDS.actionKinds.sessionLabelChanged:
+      return action.value === state.sessionLabel
+        ? state
+        : { ...state, sessionLabel: action.value }
+
+    case COMMANDS.actionKinds.modelListRequested:
+      return { ...state, ollamaModelsLoading: true, ollamaModelsError: TEXT.common.empty, pendingModelListRequest: false }
+
+    case COMMANDS.actionKinds.modelListLoaded:
+      return {
+        ...state,
+        ollamaModelsLoading: false,
+        ollamaModels: [...action.models],
+        ollamaModelsError: action.error ?? TEXT.common.empty,
+        model: action.activeModel || state.model
+      }
+
+    case COMMANDS.actionKinds.modelListFailed:
+      return {
+        ...state,
+        ollamaModelsLoading: false,
+        ollamaModels: [],
+        ollamaModelsError: action.message
+      }
+
+    case COMMANDS.actionKinds.modelSwitchConsumed:
+      return { ...state, pendingModelSwitch: undefined }
+
+    case COMMANDS.actionKinds.modelListRequestConsumed:
+      return { ...state, pendingModelListRequest: false }
+
     case COMMANDS.actionKinds.apiKeySubmit:
       return submitApiKey(state)
 
@@ -394,16 +458,13 @@ export function reduceCommandMenu(
       if (!node) {
         const command = filterCommands(state.query).find(entry => entry.command === selected.id)
         if (!command) return state
-        // Folhas de ação na raiz (como /model) disparam direto no controlador.
-        if (command.kind === COMMANDS.nodeKinds.action) {
-          return closed({ ...state, pendingSessionAction: command.action })
-        }
-        return {
+        const nextState = {
           ...state,
           path: [command.segment],
           query: TEXT.common.empty,
           index: LIMITS.zero
         }
+        return descendInto(state, nextState, command)
       }
 
       if (node.kind === COMMANDS.nodeKinds.group) {
@@ -416,12 +477,13 @@ export function reduceCommandMenu(
           return closed({ ...state, pendingSessionAction: child.action })
         }
 
-        return {
+        const nextState = {
           ...state,
           path: [...state.path, child.segment],
           query: TEXT.common.empty,
           index: LIMITS.zero
         }
+        return descendInto(state, nextState, child)
       }
 
       if (node.kind === COMMANDS.nodeKinds.connect) {
@@ -434,21 +496,19 @@ export function reduceCommandMenu(
 
       if (node.kind === COMMANDS.nodeKinds.selection) {
         const source = node.source as CatalogSource
-        if (source === COMMANDS.catalogKinds.tools) {
-          return toggleTool(state, selected.id)
-        }
         if (source === COMMANDS.catalogKinds.providers) {
           return closed({ ...state, provider: selected.label })
         }
-        if (
-          source === COMMANDS.catalogKinds.models ||
-          source === COMMANDS.catalogKinds.localModels
-        ) {
+        if (source === COMMANDS.catalogKinds.localModels) {
           return closed({ ...state, model: selected.label })
         }
-        if (source === COMMANDS.catalogKinds.programs) {
-          return closed({ ...state, runtime: selected.label, provider: selected.label })
+        if (source === COMMANDS.catalogKinds.ollamaModels) {
+          return closed({ ...state, model: selected.id, pendingModelSwitch: selected.id })
         }
+        if (source === COMMANDS.catalogKinds.agents) {
+          return closed({ ...state, agent: selected.id })
+        }
+        // Subagentes e temas são apenas visuais nesta demo: fecham o menu.
       }
 
       // Painéis informativos apenas fecham: nada é enviado ao host.
@@ -473,4 +533,22 @@ export function reduceCommandMenu(
   }
 }
 
-
+// Ao descer para uma seleção do Ollama, pede a lista atualizada ao controlador.
+function descendInto(
+  _state: CommandMenuState,
+  nextState: CommandMenuState,
+  node: CommandNode
+): CommandMenuState {
+  if (
+    node.kind === COMMANDS.nodeKinds.selection &&
+    node.source === COMMANDS.catalogKinds.ollamaModels
+  ) {
+    return {
+      ...nextState,
+      pendingModelListRequest: true,
+      ollamaModelsLoading: true,
+      ollamaModelsError: TEXT.common.empty
+    }
+  }
+  return nextState
+}

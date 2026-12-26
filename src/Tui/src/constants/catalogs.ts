@@ -63,12 +63,10 @@ export const PROVIDERS = {
     modelsPc: "Modelos no PC",
     ollamaQuantized: "Ollama · quantizados",
     ollamaUnquantized: "Ollama · não quantizados",
-    programs: "Programas no PC",
     agents: "Agentes",
-    behaviors: "Comportamento",
-    tools: "Ferramentas",
+    subagents: "Subagentes",
     appearances: "Aparência",
-    localAdd: "No PC"
+    localAdd: "Ollama"
   },
   details: {
     localDefault: "provedor local · padrão",
@@ -91,45 +89,26 @@ export const PROVIDERS = {
   },
   catalog: {
     agents: [
-      { id: "leitor", label: "Leitor", detail: "só leitura" },
-      { id: "escritor", label: "Escritor", detail: "edita arquivos" },
-      { id: "revisor", label: "Revisor", detail: "revisa mudanças" }
+      { id: "geral", label: "Agente geral", detail: "geral" },
+      { id: "build", label: "Agente build", detail: "build" },
+      { id: "plan", label: "Agente plan", detail: "plan" }
     ],
-    behaviors: [
-      { id: "curto", label: "Curto", detail: "respostas breves" },
-      { id: "equilibrado", label: "Equilibrado", detail: "padrão visual" },
-      { id: "detalhado", label: "Detalhado", detail: "mais contexto" }
-    ],
-    tools: [
-      { id: "read_file", label: "read_file", detail: "leitura" },
-      { id: "edit_file", label: "edit_file", detail: "escrita" },
-      { id: "search_code", label: "search_code", detail: "busca" },
-      { id: "execute_shell", label: "execute_shell", detail: "desativada" }
+    subagents: [
+      { id: "reader", label: "Leitor", detail: "reader" },
+      { id: "writer", label: "Escritor", detail: "writer" },
+      { id: "reviewer", label: "Revisor", detail: "reviewer" }
     ],
     appearances: [
-      { id: "ambar", label: "Âmbar", detail: "padrão" },
-      { id: "cinza", label: "Cinza", detail: "neutro" },
-      { id: "contraste", label: "Alto contraste", detail: "acessível" }
+      { id: "ambar", label: "Âmbar", detail: "ambar" },
+      { id: "cinza", label: "Cinza", detail: "cinza" },
+      { id: "contraste", label: "Alto contraste", detail: "contraste" }
     ],
     localAdd: {
-      id: "add-local-model",
-      label: "Adicionar modelo do PC",
-      detail: "cole um caminho ou busque um diretório"
+      id: "pull-local-model",
+      label: "Baixar novo modelo (ollama pull)",
+      detail: "pull"
     }
   }
-} as const
-
-// Ferramentas demonstradas no menu visual: o estado fica somente na sessão da TUI.
-// Origem: menu visual de Ferramentas
-// Finalidade: ids padrão e estado inicial dos toggles na sessão.
-export const TOOLS = {
-  ids: {
-    readFile: "read_file",
-    editFile: "edit_file",
-    searchCode: "search_code",
-    executeShell: "execute_shell"
-  },
-  enabledByDefault: ["read_file", "edit_file", "search_code"]
 } as const
 
 // Origem: modelos disponíveis no catálogo visual
@@ -163,7 +142,8 @@ export const MODELS = {
   fallbacks: {
     provider: "Ollama (Local)",
     model: "qwen3:4b",
-    runtime: "Ollama"
+    runtime: "Ollama",
+    agent: "geral"
   }
 } as const
 

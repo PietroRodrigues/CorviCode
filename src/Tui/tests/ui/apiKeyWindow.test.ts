@@ -11,7 +11,9 @@ function open(query = "", base: CommandMenuState = initialCommandMenuState): Com
 }
 
 function goToConnect(base: CommandMenuState = initialCommandMenuState): CommandMenuState {
-  let state = reduceCommandMenu(open("prov", base), { kind: "enter" })
+  let state = reduceCommandMenu(open("modelos", base), { kind: "enter" })
+  state = reduceCommandMenu(state, { kind: "down" })
+  state = reduceCommandMenu(state, { kind: "enter" })
   state = reduceCommandMenu(state, { kind: "down" })
   state = reduceCommandMenu(state, { kind: "enter" })
   state = reduceCommandMenu(state, { kind: "down" })
@@ -19,7 +21,7 @@ function goToConnect(base: CommandMenuState = initialCommandMenuState): CommandM
 }
 
 describe("janela visual de API key", () => {
-  it("abre com o título do provedor ao selecionar em /providers/connect", () => {
+  it("abre com o título do provedor ao selecionar em /modelos/providers/connect", () => {
     const state = goToConnect()
 
     expect(state.apiKey).toMatchObject({
@@ -27,7 +29,7 @@ describe("janela visual de API key", () => {
       providerId: "nvidia",
       value: ""
     })
-    expect(state.apiKey?.returnPath).toEqual(["providers", "connect"])
+    expect(state.apiKey?.returnPath).toEqual(["modelos", "providers", "connect"])
     expect(visibleItems(state)).toEqual([])
   })
 
@@ -39,7 +41,7 @@ describe("janela visual de API key", () => {
     state = reduceCommandMenu(state, { kind: "apiKeySubmit" })
 
     expect(state.apiKey).toBeUndefined()
-    expect(state.path).toEqual(["providers", "connect"])
+    expect(state.path).toEqual(["modelos", "providers", "connect"])
     expect(state.open).toBe(true)
     expect(state.connectedProviders).toEqual(["nvidia"])
     expect(state.provider).toBe("NVIDIA")
@@ -59,7 +61,7 @@ describe("janela visual de API key", () => {
     state = reduceCommandMenu(state, { kind: "apiKeyCancel" })
 
     expect(state.apiKey).toBeUndefined()
-    expect(state.path).toEqual(["providers", "connect"])
+    expect(state.path).toEqual(["modelos", "providers", "connect"])
     expect(state.connectedProviders).toEqual([])
   })
 

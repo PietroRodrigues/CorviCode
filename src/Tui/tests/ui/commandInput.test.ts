@@ -14,21 +14,21 @@ describe("campo de chat que controla o menu de comandos", () => {
     expect(result.value).toBe("/")
     expect(result.state.open).toBe(true)
     expect(result.state.path).toEqual([])
-    expect(visibleItems(result.state).map(item => item.label)).toContain("/providers")
+    expect(visibleItems(result.state).map(item => item.label)).toContain("Modelos & Provedores")
   })
 
   it("usa o texto depois da barra como filtro", () => {
     let result = commandInputChanged(initialCommandMenuState, "/")
-    result = commandInputChanged(result.state, "/local")
+    result = commandInputChanged(result.state, "/sistema")
 
-    expect(result.state.query).toBe("local")
-    expect(visibleItems(result.state).map(item => item.label)).toEqual(["/local-models"])
+    expect(result.state.query).toBe("sistema")
+    expect(visibleItems(result.state).map(item => item.label)).toEqual(["Sistema"])
   })
 
   it("fecha o menu com Backspace quando o valor deixa de começar com /", () => {
-    let result = commandInputChanged(initialCommandMenuState, "/providers")
+    let result = commandInputChanged(initialCommandMenuState, "/modelos")
 
-    result = commandInputChanged(result.state, "/provider")
+    result = commandInputChanged(result.state, "/modelo")
     expect(result.state.open).toBe(true)
 
     result = commandInputChanged(result.state, "")
@@ -39,23 +39,25 @@ describe("campo de chat que controla o menu de comandos", () => {
   })
 
   it("Enter navega no menu sem gerar prompt e reinicia o filtro ao trocar de nível", () => {
-    let result = commandInputChanged(initialCommandMenuState, "/prov")
-    result = commandInputEnter(result.state, "/prov")
+    let result = commandInputChanged(initialCommandMenuState, "/modelos")
+    result = commandInputEnter(result.state, "/modelos")
 
-    expect(result.state.path).toEqual(["providers"])
+    expect(result.state.path).toEqual(["modelos"])
     expect(result.value).toBe("/")
 
-    result = commandInputChanged(result.state, "/list")
-    expect(result.state.query).toBe("list")
+    result = commandInputChanged(result.state, "/providers")
+    expect(result.state.query).toBe("providers")
 
-    result = commandInputEnter(result.state, "/list")
-    expect(result.state.path).toEqual(["providers", "list"])
+    result = commandInputEnter(result.state, "/providers")
+    expect(result.state.path).toEqual(["modelos", "providers"])
     expect(result.value).toBe("/")
   })
 
   it("Enter em uma folha fecha o menu e limpa o campo", () => {
-    let result = commandInputChanged(initialCommandMenuState, "/prov")
-    result = commandInputEnter(result.state, "/prov")
+    let result = commandInputChanged(initialCommandMenuState, "/modelos")
+    result = commandInputEnter(result.state, "/modelos")
+    result = commandInputChanged(result.state, "/providers")
+    result = commandInputEnter(result.state, "/providers")
     result = commandInputChanged(result.state, "/list")
     result = commandInputEnter(result.state, "/list")
 
@@ -68,8 +70,8 @@ describe("campo de chat que controla o menu de comandos", () => {
   })
 
   it("Esc no menu volta um nível e devolve o campo para /", () => {
-    let result = commandInputChanged(initialCommandMenuState, "/prov")
-    result = commandInputEnter(result.state, "/prov")
+    let result = commandInputChanged(initialCommandMenuState, "/modelos")
+    result = commandInputEnter(result.state, "/modelos")
 
     result = commandInputEscape(result.state, "/")
 

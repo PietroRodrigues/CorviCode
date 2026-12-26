@@ -1,11 +1,7 @@
 // Árvore de comandos "/" em linguagem simples. A navegação é local; folhas de
 // ação apenas identificam o que o App deve executar no controlador/host.
-import { COMMANDS, GLYPHS, LAYOUT, LIMITS, TEXT } from "../constants"
-import {
-  MODEL_PROVIDERS,
-  type CatalogSource,
-  type InfoSource
-} from "./providerCatalog"
+import { COMMANDS, GLYPHS, LAYOUT, LIMITS } from "../constants"
+import { type CatalogSource, type InfoSource } from "./providerCatalog"
 
 export type CommandNodeKind =
   | typeof COMMANDS.nodeKinds.group
@@ -26,22 +22,11 @@ export interface CommandNode {
   readonly source?: CatalogSource | InfoSource
   readonly action?: SessionActionKind
   readonly children?: readonly CommandNode[]
-  readonly dynamic?: typeof COMMANDS.catalogKinds.modelProviders
 }
 
 export const ROOT_COMMANDS: readonly CommandNode[] = COMMANDS.tree
 
 export function childrenOf(node: CommandNode): readonly CommandNode[] {
-  if (node.dynamic === COMMANDS.catalogKinds.modelProviders) {
-    return MODEL_PROVIDERS.map(provider => ({
-      segment: provider.id,
-      command: `${COMMANDS.slash.models}${COMMANDS.slash.prefix}${provider.id}`,
-      description: `${TEXT.menu.dynamicDescriptionPrefix}${provider.label}`,
-      kind: COMMANDS.nodeKinds.selection,
-      source: COMMANDS.catalogKinds.models
-    }))
-  }
-
   return node.children ?? []
 }
 

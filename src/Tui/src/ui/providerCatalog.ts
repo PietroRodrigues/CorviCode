@@ -11,21 +11,24 @@ import {
 
 export type CatalogSource =
   | typeof COMMANDS.catalogKinds.providers
-  | typeof COMMANDS.catalogKinds.models
   | typeof COMMANDS.catalogKinds.localModels
-  | typeof COMMANDS.catalogKinds.programs
+  | typeof COMMANDS.catalogKinds.ollamaModels
   | typeof COMMANDS.catalogKinds.agents
-  | typeof COMMANDS.catalogKinds.behaviors
-  | typeof COMMANDS.catalogKinds.tools
+  | typeof COMMANDS.catalogKinds.subagents
   | typeof COMMANDS.catalogKinds.appearances
 
 export type InfoSource =
   | typeof COMMANDS.catalogKinds.providerStatus
-  | typeof COMMANDS.catalogKinds.localScan
   | typeof COMMANDS.catalogKinds.toolSafety
-  | typeof COMMANDS.catalogKinds.sessionSummarize
-  | typeof COMMANDS.catalogKinds.systemSettings
+  | typeof COMMANDS.catalogKinds.modelParams
+  | typeof COMMANDS.catalogKinds.ollamaEndpoint
+  | typeof COMMANDS.catalogKinds.agentPrompt
+  | typeof COMMANDS.catalogKinds.agentSteps
+  | typeof COMMANDS.catalogKinds.sessionContext
   | typeof COMMANDS.catalogKinds.systemHealth
+  | typeof COMMANDS.catalogKinds.systemLogs
+  | typeof COMMANDS.catalogKinds.hudDensity
+  | typeof COMMANDS.catalogKinds.keymap
 
 export interface CatalogItem {
   readonly id: string
@@ -139,59 +142,17 @@ export const LOCAL_MODELS: readonly CatalogItem[] = PROVIDER_CATALOG.filter(
     item.group.startsWith(PROVIDER_DATA.groups.ollamaMarker)
 )
 
-export const PROGRAMS: readonly CatalogItem[] = [
-  {
-    id: PROVIDER_DATA.ids.ollama,
-    label: PROVIDER_DATA.labels.ollama,
-    detail: PROVIDER_DATA.details.ollamaServer,
-    group: PROVIDER_DATA.groups.programs
-  },
-  {
-    id: PROVIDER_DATA.ids.lmStudio,
-    label: PROVIDER_DATA.labels.lmStudio,
-    detail: PROVIDER_DATA.details.lmStudio,
-    group: PROVIDER_DATA.groups.programs
-  },
-  {
-    id: PROVIDER_DATA.ids.llamaCpp,
-    label: PROVIDER_DATA.labels.llamaCpp,
-    detail: PROVIDER_DATA.details.llamaCpp,
-    group: PROVIDER_DATA.groups.programs
-  },
-  {
-    id: PROVIDER_DATA.ids.onnx,
-    label: PROVIDER_DATA.labels.onnx,
-    detail: PROVIDER_DATA.details.onnx,
-    group: PROVIDER_DATA.groups.programs
-  }
-]
-
-export const MODEL_PROVIDERS: readonly CatalogItem[] = [
-  ...PROVIDERS,
-  {
-    id: PROVIDER_DATA.ids.pc,
-    label: PROVIDER_DATA.labels.pc,
-    detail: PROVIDER_DATA.details.pcModels,
-    group: PROVIDER_DATA.groups.local
-  }
-]
-
 const CATALOGS: Record<CatalogSource, readonly CatalogItem[]> = {
   providers: PROVIDERS,
-  models: PROVIDER_CATALOG.filter(item => item.providerId !== undefined),
   localModels: LOCAL_MODELS,
-  programs: PROGRAMS,
+  ollamaModels: [],
   agents: PROVIDER_DATA.catalog.agents.map(item => ({
     ...item,
     group: PROVIDER_DATA.groups.agents
   })),
-  behaviors: PROVIDER_DATA.catalog.behaviors.map(item => ({
+  subagents: PROVIDER_DATA.catalog.subagents.map(item => ({
     ...item,
-    group: PROVIDER_DATA.groups.behaviors
-  })),
-  tools: PROVIDER_DATA.catalog.tools.map(item => ({
-    ...item,
-    group: PROVIDER_DATA.groups.tools
+    group: PROVIDER_DATA.groups.subagents
   })),
   appearances: PROVIDER_DATA.catalog.appearances.map(item => ({
     ...item,
@@ -204,16 +165,24 @@ export const INFO_PANELS: Record<InfoSource, readonly SettingInfo[]> = {
     { label: TEXT.menuInfo.connection, detail: TEXT.menuInfo.connectionDetail },
     { label: TEXT.menuInfo.hostSend, detail: TEXT.menuInfo.hostSendDetail }
   ],
-  localScan: [
-    { label: TEXT.menuInfo.scan, detail: TEXT.menuInfo.scanDetail },
-    { label: TEXT.menuInfo.filesRead, detail: TEXT.menuInfo.none }
-  ],
   toolSafety: [
     { label: TEXT.menuInfo.sandbox, detail: TEXT.menuInfo.sandboxDetail },
     { label: TEXT.menuInfo.approval, detail: TEXT.menuInfo.approvalDetail }
   ],
-  sessionSummarize: [{ label: TEXT.menuInfo.summarizeSession, detail: TEXT.menuInfo.demoOnly }],
-  systemSettings: [
+  modelParams: [
+    { label: TEXT.menuInfo.runtime, detail: TEXT.menuInfo.runtimeDetail },
+    { label: TEXT.menuInfo.transport, detail: TEXT.menuInfo.transportDetail }
+  ],
+  ollamaEndpoint: [
+    { label: TEXT.menuInfo.endpoint, detail: TEXT.menuInfo.endpointDetail }
+  ],
+  agentPrompt: [
+    { label: TEXT.menuInfo.prompt, detail: TEXT.menuInfo.promptDetail }
+  ],
+  agentSteps: [
+    { label: TEXT.menuInfo.steps, detail: TEXT.menuInfo.stepsDetail }
+  ],
+  sessionContext: [
     {
       label: TEXT.menuInfo.history,
       detail: `${LIMITS.historyMessages}${TEXT.menuInfo.messagesUnit}`
@@ -225,23 +194,22 @@ export const INFO_PANELS: Record<InfoSource, readonly SettingInfo[]> = {
     {
       label: TEXT.menuInfo.iterations,
       detail: `${LIMITS.toolIterationsPerTurn}${TEXT.menuInfo.iterationsDetail}`
-    },
-    {
-      label: TEXT.menuInfo.tools,
-      detail: PROVIDER_DATA.catalog.tools
-        .slice(0, LIMITS.visibleToolRows)
-        .map(tool => tool.label)
-        .join(TEXT.common.commaSpace)
-    },
-    { label: TEXT.menuInfo.transport, detail: TEXT.menuInfo.transportDetail }
+    }
   ],
   systemHealth: [
     { label: TEXT.menuInfo.tui, detail: TEXT.menuInfo.tuiDetail },
     { label: TEXT.menuInfo.backend, detail: TEXT.menuInfo.backendDetail }
+  ],
+  systemLogs: [
+    { label: TEXT.menuInfo.logs, detail: TEXT.menuInfo.logsDetail }
+  ],
+  hudDensity: [
+    { label: TEXT.menuInfo.density, detail: TEXT.menuInfo.densityDetail }
+  ],
+  keymap: [
+    { label: TEXT.menuInfo.keymap, detail: TEXT.menuInfo.keymapDetail }
   ]
 }
-
-export const SETTINGS_INFO: readonly SettingInfo[] = INFO_PANELS.systemSettings
 
 export const LOCAL_ADD_OPTION: CatalogItem = {
   id: PROVIDER_DATA.catalog.localAdd.id,
