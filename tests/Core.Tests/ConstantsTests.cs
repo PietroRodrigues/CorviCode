@@ -113,7 +113,7 @@ public class ConstantsTests
             while (directory is not null)
             {
                 if (File.Exists(Path.Combine(directory.FullName, "global.json")) &&
-                    File.Exists(Path.Combine(directory.FullName, "src", "Tui", "package.json")))
+                    File.Exists(Path.Combine(directory.FullName, "src", "Tui.TerminalGui", "Tui.TerminalGui.csproj")))
                 {
                     return directory.FullName;
                 }

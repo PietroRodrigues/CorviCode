@@ -1,6 +1,6 @@
 # CorviCode — primeiros passos
 
-Este pacote já contém o backend .NET e o runtime do Bun. **Você não precisa instalar .NET nem Bun.**
+Este pacote já contém o launcher e a TUI em .NET self-contained. **Você não precisa instalar .NET.**
 
 Você ainda precisa ter o **Ollama** instalado no computador, porque é ele que executa o modelo de IA. O CorviCode não instala o Ollama.
 
@@ -59,12 +59,10 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 
 ```text
 %LOCALAPPDATA%\CorviCode\
-├── corvi.cmd              launcher padrão (sobe serviço + TUI)
+├── corvi.cmd              launcher padrão (TUI + Core no mesmo processo)
 ├── corvi-service.cmd      inicia só o serviço local (--serve)
-├── corvi-attach.cmd       anexa TUI a serviço existente
-├── backend\              backend .NET self-contained
-├── runtime\              Bun
-├── tui\                  interface compilada e dependências
+├── backend\              launcher .NET self-contained
+├── tui\                  TUI .NET self-contained (Core embutido)
 ├── .env.example          modelo de configuração
 ├── README.md             documentação do projeto
 └── START_HERE.md         este guia
@@ -74,9 +72,8 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 
 | Script | Uso |
 |---|---|
-| `corvi.cmd` | Padrão: inicia o serviço local e a TUI supervisionada. |
-| `corvi-service.cmd` | Sobe apenas o serviço NDJSON em loopback (`--serve`). Útil para depuração ou anexar depois. |
-| `corvi-attach.cmd` | Inicia só a TUI conectando a um serviço já rodando (lê `PI_HOST_ENDPOINT`). |
+| `corvi.cmd` | Padrão: abre a TUI com o Core no mesmo processo. |
+| `corvi-service.cmd` | Sobe apenas o serviço local em loopback (`--serve`). Útil para depuração ou anexar depois. |
 
 Para desinstalar o instalador, use **Adicionar ou remover programas** no Windows. No zip portátil, basta apagar a pasta extraída. Os logs gerados em `artifacts/` são removidos junto.
 

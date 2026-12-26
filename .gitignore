@@ -18,11 +18,10 @@ artifacts/
 coverage.cobertura.xml
 
 # ============================================================
-# Node / Bun (Pi.Tui)
+# Ferramentas de análise/empacotamento legadas (sem runtime Node)
 # ============================================================
 node_modules/
 dist/
-.bun/
 
 # ============================================================
 # IDEs e editores (mantém apenas launch.json e tasks.json)

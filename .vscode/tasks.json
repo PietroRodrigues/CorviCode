@@ -51,26 +51,8 @@
       "problemMatcher": "$msCompile"
     },
     {
-      "label": "tui-install",
-      "type": "process",
-      "command": "bun",
-      "args": [
-        "install",
-        "--frozen-lockfile"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}/src/Tui"
-      },
-      "presentation": {
-        "reveal": "silent",
-        "panel": "dedicated",
-        "clear": true
-      },
-      "problemMatcher": []
-    },
-    {
       "label": "debug-prep",
-      "dependsOn": ["stop-debug-processes", "build-debug", "tui-install"],
+      "dependsOn": ["stop-debug-processes", "build-debug"],
       "dependsOrder": "sequence",
       "problemMatcher": []
     }

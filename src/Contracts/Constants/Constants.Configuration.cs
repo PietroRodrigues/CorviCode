@@ -43,12 +43,14 @@ public static partial class Constants
     {
         public const string SessionDirectory = Defaults.SessionDirectory;
         public const string SourceFolderName = "src";
-        public const string TuiFolderName = "Tui";
-        public const string TuiRelativeDisplay = "src/Tui";
-        public const string PackageJsonFileName = "package.json";
+        public const string TuiFolderName = "Tui.TerminalGui";
+        public const string TuiRelativeDisplay = "src/Tui.TerminalGui";
+        public const string TuiProjectFileName = "Tui.TerminalGui.csproj";
+        public const string TuiInstallFolderName = "tui";
+        public const string TuiAssemblyFileName = "CorviCode.Tui.dll";
+        public const string TuiWindowsAssemblyFileName = "CorviCode.Tui.exe";
+        public static readonly string[] TuiConfigurations = ["debug", "release"];
         public const string GlobalJsonFileName = "global.json";
-        public const string NodeModulesFolderName = "node_modules";
-        public const string TuiEntryPoint = "src/index.ts";
         public const string EnvFileName = ".env";
         public const string GitIgnoreFileName = ".gitignore";
         public const string AllEntriesPattern = "*";
@@ -68,7 +70,6 @@ public static partial class Constants
         public const string ArtifactsFolderName = "artifacts";
         public const string DebugFolderName = "debug";
         public const string HostLogFileName = "pi-host.log";
-        public const string ServiceLogFileName = "pi-service.log";
         public const string SupervisorLogFileName = "pi-supervisor.log";
         public const string OllamaLogFileName = "ollama.log";
         public const string HarnessDllFileName = "CorviCode.dll";
@@ -109,8 +110,8 @@ public static partial class Constants
         public const string Ollama = "ollama";
         public const string OllamaWindowsExecutable = Paths.OllamaWindowsExecutableName;
         public const string WindowsExecutableSuffix = ".exe";
-        public const string Bun = "bun";
         public const string Dotnet = "dotnet";
+        public const string Tui = "Tui";
         public const string Git = "git";
     }
 
@@ -139,8 +140,6 @@ public static partial class Constants
         public const string PiHostPort = "PI_HOST_PORT";
         public const string PiServiceStdinShutdown = "PI_SERVICE_STDIN_SHUTDOWN";
         public const string PiSkipTui = "PI_SKIP_TUI";
-        public const string BunInstall = "BUN_INSTALL";
-        public const string PiTuiInspect = "PI_TUI_INSPECT";
         public const string PiHostLog = "PI_HOST_LOG";
         public const string PiKeepLogs = "PI_KEEP_LOGS";
         public const char CommentPrefix = '#';

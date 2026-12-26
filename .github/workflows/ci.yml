@@ -91,31 +91,6 @@ jobs:
     - name: Test
       run: dotnet test CorviCode.slnx --no-build --configuration Release --collect:"XPlat Code Coverage"
 
-    - name: Setup Bun
-      uses: oven-sh/setup-bun@v2
-      with:
-        bun-version: 1.4.5
-
-    - name: Install TUI dependencies
-      run: bun install --frozen-lockfile
-      working-directory: src/Tui
-
-    - name: Check TUI architecture
-      run: bun run check:arch
-      working-directory: src/Tui
-
-    - name: Typecheck TUI
-      run: bun run typecheck
-      working-directory: src/Tui
-
-    - name: Test TUI
-      run: bun run test
-      working-directory: src/Tui
-
-    - name: Build TUI
-      run: bun run build
-      working-directory: src/Tui
-
     - name: Validate PowerShell scripts
       shell: pwsh
       run: |
@@ -252,7 +227,7 @@ jobs:
         }
 
         $payload = 'artifacts/release/payload'
-        foreach ($file in @('corvi.cmd', 'corvi-service.cmd', 'corvi-attach.cmd', 'bootstrap-ollama.ps1')) {
+        foreach ($file in @('corvi.cmd', 'corvi-service.cmd', 'bootstrap-ollama.ps1')) {
           if (-not (Test-Path -LiteralPath (Join-Path $payload $file))) {
             throw "Arquivo ausente no payload: $file"
           }
@@ -287,11 +262,6 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: 10.0.400
-
-    - name: Setup Bun
-      uses: oven-sh/setup-bun@v2
-      with:
-        bun-version: 1.4.5
 
     - name: Ensure Inno Setup is installed
       shell: pwsh

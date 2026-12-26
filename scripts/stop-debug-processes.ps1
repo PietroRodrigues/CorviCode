@@ -10,6 +10,7 @@ $debugDirectory = [IO.Path]::GetFullPath(
     (Join-Path $WorkspaceRoot 'artifacts\bin\CorviCode\debug'))
 $debugExecutable = Join-Path $debugDirectory 'CorviCode.exe'
 $debugAssembly = Join-Path $debugDirectory 'CorviCode.dll'
+$tuiAssembly = Join-Path $WorkspaceRoot 'artifacts\bin\Tui.TerminalGui\debug\CorviCode.Tui.dll'
 
 function Test-DebugProcess {
     param(
@@ -29,12 +30,15 @@ function Test-DebugProcess {
             [IO.Path]::GetFileName($executablePath).Equals(
                 'dotnet.exe',
                 [StringComparison]::OrdinalIgnoreCase) -and
-            -not [string]::IsNullOrWhiteSpace($Process.CommandLine) -and
-            $Process.CommandLine.IndexOf(
-                $debugAssembly,
-                [StringComparison]::OrdinalIgnoreCase) -ge 0
+            -not [string]::IsNullOrWhiteSpace($Process.CommandLine)
         ) {
-            return $true
+            foreach ($assembly in @($debugAssembly, $tuiAssembly)) {
+                if ($Process.CommandLine.IndexOf(
+                        $assembly,
+                        [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    return $true
+                }
+            }
         }
     }
 

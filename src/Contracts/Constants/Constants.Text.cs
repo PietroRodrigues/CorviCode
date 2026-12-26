@@ -75,7 +75,6 @@ public static partial class Constants
         public const string CommandBlocked = "Comando bloqueado pela política de segurança.";
         public const string MissingExecutable = "Informe o executável após 'execute'.";
         public const string CannotStartExecutableTemplate = "Não foi possível iniciar '{0}'.";
-        public const string CannotStartBunTemplate = "Não foi possível iniciar o {0}.";
         public const string CommandTimedOut = "O comando excedeu o tempo limite e foi encerrado.";
         public const string CommandExitSuffixTemplate = " (exit {0})";
         public const string CommandCompletedTemplate = "Comando concluído{0}.";
@@ -100,16 +99,15 @@ public static partial class Constants
         public const string NoProcessCreatedAttemptTemplate = "{0} (nenhum processo criado)";
         public const string FailedAttemptTemplate = "{0} ({1})";
         public const string RepoRootNotFoundTemplate = "Não foi possível localizar a raiz do CorviCode ({0} + {1}).";
-        public const string TuiPackageNotFoundTemplate = "{0}ERRO: {1} não encontrado.";
+        public const string TuiAssemblyMissingTemplate =
+            "{0}ERRO: a TUI não foi encontrada. Compile o projeto {1} e tente novamente.";
         public const string TuiSkippedTemplate = "{0}{1}={2}: ambiente validado; TUI não iniciada.";
-        public const string TuiInstallFailedTemplate = "{0}{1} {2} falhou (código {3}).";
         public const string TuiRuntimeUnavailableTemplate =
-            "{0}ERRO: não foi possível executar o Bun: {1}. Instale ou repare o Bun e confirme com `bun --version`.";
+            "{0}ERRO: não foi possível iniciar a TUI: {1}.";
         public const string WorkspaceNotFoundTemplate =
             "{0}ERRO: PI_WORKSPACE não existe ou não é uma pasta: {1}.";
         public const string TuiStartedTemplate = "{0}TUI iniciada (pid {1}); Ctrl+C encerra os processos.";
         public const string TuiStoppingTemplate = "{0}encerrando a árvore de processos...";
-        public const string TuiBackendDiedTemplate = "{0}backend encerrou antes da TUI; encerrando a árvore...";
         public const string InvalidJsonTemplate = "JSON inválido: {0}";
         public const string UnknownCommandTemplate = "Comando desconhecido: {0}";
         public const string InvalidPayloadTemplate = "Payload inválido: {0}";
@@ -182,19 +180,12 @@ public static partial class Constants
             "monitor de stdin habilitado (PI_SERVICE_STDIN_SHUTDOWN=1)";
         public const string SupervisorStep = "supervisor";
         public const string SupervisorRootResolved =
-            "raiz={0}; workspace={1}; endpoint={2}; tui={3}";
+            "raiz={0}; workspace={1}; assembly={2}; projeto={3}";
         public const string SupervisorJobCreated = "job object criado: {0}";
-        public const string SupervisorServiceStarting =
-            "iniciando serviço: {0} {1} (cwd={2})";
-        public const string SupervisorServiceStarted = "serviço iniciado: pid={0}";
-        public const string SupervisorEndpointWaiting = "aguardando endpoint: {0} ({1}ms de {2}ms)";
-        public const string SupervisorEndpointReady = "endpoint pronto: pid={0} em {1}:{2}";
         public const string SupervisorTuiStarting =
             "iniciando TUI: {0} {1} (cwd={2})";
         public const string SupervisorTuiStarted = "TUI iniciada: pid={0}";
         public const string SupervisorProcessExited = "{0} encerrou: código={1}";
-        public const string SupervisorBackendDied = "backend morreu antes da TUI; encerrando a TUI";
-        public const string SupervisorStoppingService = "encerrando serviço: pid={0} (dono={1})";
         public const string SupervisorStopping = "supervisor encerrando";
         public const string SupervisorError = "erro: {0}";
         public const string StartupEnteringLoop = "entrando no loop principal";

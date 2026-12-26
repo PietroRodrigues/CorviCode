@@ -48,12 +48,10 @@ if (Test-Path -LiteralPath $payload) {
 }
 
 $backendDir = Join-Path $payload "backend"
-$runtimeDir = Join-Path $payload "runtime"
 $tuiDir = Join-Path $payload "tui"
-New-Item -ItemType Directory -Path $backendDir, $runtimeDir, $tuiDir -Force | Out-Null
-New-Item -ItemType Directory -Path (Join-Path $tuiDir "dist") -Force | Out-Null
+New-Item -ItemType Directory -Path $backendDir, $tuiDir -Force | Out-Null
 
-Write-Host "Publicando backend win-x64 self-contained..."
+Write-Host "Publicando launcher win-x64 self-contained..."
 dotnet publish (Join-Path $Root "src\CorviCode.csproj") `
     --configuration Release `
     --runtime win-x64 `
@@ -64,33 +62,16 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish falhou com código $LASTEXITCODE"
 }
 
-$tuiSource = Join-Path $Root "src\Tui"
-Write-Host "Compilando TUI..."
-Push-Location $tuiSource
-try {
-    bun install --frozen-lockfile
-    if ($LASTEXITCODE -ne 0) {
-        throw "bun install falhou com código $LASTEXITCODE"
-    }
-
-    bun run build
-    if ($LASTEXITCODE -ne 0) {
-        throw "bun run build falhou com código $LASTEXITCODE"
-    }
-} finally {
-    Pop-Location
+Write-Host "Publicando TUI (.NET) win-x64 self-contained..."
+dotnet publish (Join-Path $Root "src\Tui.TerminalGui\Tui.TerminalGui.csproj") `
+    --configuration Release `
+    --runtime win-x64 `
+    --self-contained true `
+    -p:Version=$Version `
+    --output $tuiDir
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish da TUI falhou com código $LASTEXITCODE"
 }
-
-Copy-Item -Path (Join-Path $tuiSource "dist\*") -Destination (Join-Path $tuiDir "dist") -Recurse -Force
-Copy-Item -Path (Join-Path $tuiSource "node_modules") -Destination (Join-Path $tuiDir "node_modules") -Recurse -Force
-Copy-Item -Path (Join-Path $tuiSource "package.json") -Destination (Join-Path $tuiDir "package.json") -Force
-Copy-Item -Path (Join-Path $tuiSource "bun.lock") -Destination (Join-Path $tuiDir "bun.lock") -Force
-
-$bunCommand = Get-Command bun -CommandType Application -ErrorAction Stop
-if (-not $bunCommand.Source) {
-    throw "Não foi possível localizar o executável do Bun."
-}
-Copy-Item -LiteralPath $bunCommand.Source -Destination (Join-Path $runtimeDir "bun.exe") -Force
 
 Copy-Item -Path (Join-Path $Root "bootstrap-ollama.ps1") -Destination (Join-Path $payload "bootstrap-ollama.ps1") -Force
 Copy-Item -Path (Join-Path $Root "README.md") -Destination (Join-Path $payload "README.md") -Force
@@ -106,7 +87,7 @@ set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
 if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
 if errorlevel 1 exit /b 1
-"%~dp0runtime\bun.exe" "%~dp0tui\dist\index.js" %*
+"%~dp0tui\CorviCode.Tui.exe" %*
 endlocal
 '@
 Set-Content -LiteralPath (Join-Path $payload "corvi.cmd") -Value $launcher -Encoding ascii
@@ -123,17 +104,6 @@ if errorlevel 1 exit /b 1
 endlocal
 '@
 Set-Content -LiteralPath (Join-Path $payload "corvi-service.cmd") -Value $launcherService -Encoding ascii
-
-$launcherAttach = @'
-@echo off
-setlocal
-set "PI_BACKEND_DLL=%~dp0backend\CorviCode.exe"
-set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
-if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
-"%~dp0runtime\bun.exe" "%~dp0tui\dist\index.js" %*
-endlocal
-'@
-Set-Content -LiteralPath (Join-Path $payload "corvi-attach.cmd") -Value $launcherAttach -Encoding ascii
 
 if (-not $SkipInstaller) {
     $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"

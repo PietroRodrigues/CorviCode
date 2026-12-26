@@ -2,33 +2,21 @@
 
 O pacote do CorviCode redistribui os seguintes componentes de terceiros.
 
-## Runtime do Bun
-
-- **Componente:** Bun (executável `runtime\bun.exe`)
-- **Licença:** MIT
-- **Site:** https://bun.sh/
-
 ## Runtime do .NET
 
-- **Componente:** .NET runtime self-contained usado pelo backend
+- **Componente:** .NET runtime self-contained usado pelo launcher e pela TUI
 - **Licença:** MIT
 - **Site:** https://dotnet.microsoft.com/license
 
 ## Dependências da interface
 
-A TUI usa pacotes npm/OpenTUI, redistribuídos em `tui\node_modules`:
+A TUI usa Terminal.Gui (MIT), redistribuído junto do executável em `tui\`:
 
-- `@opentui/core` e pacotes nativos `@opentui/core-*`
-- `@opentui/solid`
-- `solid-js`
-- `web-tree-sitter`
-- `bun-ffi-structs`
-- `diff`
-- `string-width`
+- `Terminal.Gui` — https://github.com/TerminalGui/Terminal
 
-As licenças específicas de cada pacote estão disponíveis nos arquivos de license dentro das respectivas pastas em `tui\node_modules`.
+Os avisos completos das bibliotecas NuGet utilizadas estão nos arquivos de
+licença dos respectivo pacotes no repositório de origem.
 
 ## Ollama
 
 O Ollama **não** é redistribuído neste instalador. Ele deve ser instalado separadamente pelo usuário: https://ollama.com/download
-

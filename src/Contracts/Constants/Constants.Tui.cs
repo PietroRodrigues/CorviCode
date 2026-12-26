@@ -23,6 +23,14 @@ public static partial class Constants
         public const string Ready = "pronto";
         public const string Error = "erro";
         public const string Cancelled = "cancelado";
+        public const string Cancelling = "cancelando…";
+        public const string LoadingSession = "carregando sessão…";
+        public const string ContextCleared = "contexto limpo";
+        public const string Approval = "aprovação";
+        public const string ApprovalRegistered = "aprovação registrada";
+        public const string Tool = "ferramenta";
+        public const string ToolDone = "concluída";
+        public const string ToolFailed = "falhou";
         public const string CancelledMarker = "[cancelado]";
     }
 
@@ -30,17 +38,162 @@ public static partial class Constants
     public static class TuiText
     {
         public const string Ellipsis = "…";
-        public const string StreamingSuffix = "…";
+        public const string StreamingSuffix = " ▌";
         public const string NewSessionLabel = "New session";
         public const string MenuTitle = "CorviCode · Menu";
+        public const string SearchLabel = "Search ";
+        public const string SearchPlaceholder = "digite no campo abaixo...";
         public const string MenuNoMatches = "Nenhum item corresponde ao filtro.";
-        public const string MenuFooter = "↑↓ navegar · Enter abrir · Esc fechar";
-        public const string BackendNotComposed =
-            "Backend ainda não composto nesta fase da migração (Terminal.Gui v2).";
-        public const string DisconnectedModel = "(desconectado)";
-        public const string TurnErrorTemplate = "Erro no turno: {0}";
+        public const string MenuFooter = "↑↓ navegar · ← voltar · → confirmar · Enter abrir · Esc fechar";
+        public const string PickerFooter = "↑↓ navegar · Enter selecionar · Esc voltar · filtro no campo";
         public const string StatusTemplate =
             " {0} · ctx {1}% · {2} · {3} · {4} ";
+
+        public const string Separator = " · ";
+        public const string Space = " ";
+        public const string Slash = "/";
+        public const string NewLine = "\n";
+
+        /// <summary>Barra de destaque à esquerda do campo de prompt (GLYPHS.inputBar da TUI TS).</summary>
+        public const string InputPrompt = "▎";
+        public const string UserBar = "▎";
+        public const string ThinBar = "▏";
+        public const string ToolMarkerOk = "+";
+        public const string ToolMarkerError = "x";
+        public const string ToolMarkerNeutral = "*";
+        public const string SelectedMarker = "▶";
+        public const string ActiveMarker = "●";
+        public const string ChatEmptyTitle = "Pi";
+        public const string ChatEmptySubtitle =
+            "Assistente local · Ollama · digite abaixo para começar";
+        public const string JumpLatest = "Jump to latest ↓";
+        public const string ThinkingPrefix = "pensando";
+        public const string ErrorTemplate = "erro: {0} · {1}";
+        public const string NoTurnRunning = "Use /sair para encerrar";
+        public const string TurnCancelled = "Turno cancelado";
+        public const string CopiedTemplate = "ID da sessão copiado: {0}";
+        public const string CopiedSelection = "Seleção copiada";
+        public const string CopyFailed = "Não foi possível copiar";
+        public const string MetricsUnit = "tok/s";
+        public const string MillisecondsUnit = "ms";
+        public const string SecondsUnit = "s";
+        public const string FallbackAgent = "agente";
+        public const string FallbackModel = "modelo";
+        public const string ModelCommand = "/model";
+        public const string ModelCommandHint =
+            "Rode /model antes de usar um índice, ou informe o nome exato do modelo.";
+        public const string ModelIndexOutOfRange =
+            "Índice fora da última lista de /model; rode /model para atualizar ou informe o nome exato.";
+        public const string ModelNotFound = "Modelo nao encontrado no Ollama.";
+        public const string ModelActiveNoticeTemplate = "Modelo ativo: {0}";
+        public const string ModelLoading = "Consultando /api/tags no Ollama...";
+        public const string ModelPickerFooter =
+            "/model <nome|indice> · ↑↓ escolher · Enter trocar · Esc fechar";
+        public const string NoSavedSessions = "Nenhuma sessão salva corresponde ao filtro.";
+        public const string SessionPickerTitle = "Abrir sessão";
+        public const string ModelPickerTitle = "Modelos instalados no Ollama";
+        public const string ModelPickerEmpty =
+            "Nenhum modelo baixado. Rode: ollama pull qwen3:4b";
+        public const string ModelPickerUnavailable =
+            "Ollama offline ou indisponivel. O modelo ativo foi mantido.";
+        public const string InfoTitle = "Informação";
+        public const string ApprovalModalTitle = "Permitir esta ferramenta?";
+        public const string ApprovalModalHint = "[Y] aprovar   [N/Esc] negar";
+        public const string ApprovalRiskReadOnly = "somente leitura";
+        public const string ApprovalRiskWrite = "escrita";
+        public const string ApprovalRiskShell = "comando";
+        public const string ApprovalHintTemplate = " · {0} aguardando aprovação (Y/N) ";
+
+        public const string ModelParamInfoTemplate = "num_ctx: {0} · modelo padrão: {1}";
+        public const string DefaultModelInfoTemplate = "Modelo padrão configurado: {0}";
+        public const string ProviderStatusTemplate = "Provedor local: {0}";
+        public const string EndpointInfoTemplate = "Endpoint: {0}";
+        public const string PullInfo = "Baixe novos modelos pelo terminal do provedor local.";
+        public const string SubagentsInfo =
+            "Subagentes: Leitor (reader), Escritor (writer) e Revisor (reviewer).";
+        public const string RenameInfo =
+            "O título da sessão segue o primeiro prompt enviado (renomeação não exposta pelo Core).";
+        public const string CompactInfo =
+            "A compactação de contexto é feita automaticamente pelo orçamento do Core.";
+        public const string ForkInfo =
+            "Fork de sessão não é exposto pela API atual do Core.";
+        public const string AgentPromptInfo =
+            "O prompt de sistema está configurado em appsettings (seção Agent).";
+        public const string ToolSafetyInfo =
+            "Ferramentas sensíveis pedem aprovação (Y/N) conforme a política do workspace.";
+        public const string AgentStepsTemplate = "Limite de iterações por turno: {0}";
+        public const string HudDensityInfo = "Densidade compacta (fixa).";
+        public const string KeymapInfo =
+            "Ctrl+C copiar/cancelar · Ctrl+P foco · Ctrl+T/W abas · Ctrl+PgUp/PgDn trocar aba · " +
+            "Ctrl+O abrir · Ctrl+Y ID · Ctrl+L limpar · /model trocar modelo · /sair encerrar";
+        public const string BackendInfoTemplate = "Host .NET no mesmo processo · workspace: {0}";
+        public const string LogsInfoTemplate = "Arquivo de log: {0}";
+        public const string ContextInfoTemplate = "Contexto: {0}/{1} tokens ({2}%)";
+        public const string AppearanceDark = "Escuro (atual)";
+        public const string ProviderLocalLabel = "Ollama (local)";
+    }
+
+    /// <summary>Rótulos da árvore do menu "/" (estilo menu de jogo).</summary>
+    public static class TuiMenu
+    {
+        // Segmento técnico da raiz de sistema: vive aqui porque a regra de
+        // guardrail trata a palavra isolada como papel de mensagem.
+        public const string SystemSegment = "system";
+
+        // Raízes
+        public const string ModelsRoot = "Modelos & Provedores";
+        public const string AgentsRoot = "Agentes";
+        public const string SessionRoot = "Sessões";
+        public const string SystemRoot = "Sistema";
+        public const string ExitRoot = "Sair";
+
+        // /modelos/model
+        public const string ModelActive = "Modelo ativo";
+        public const string ModelSelect = "Selecionar modelo";
+        public const string ModelParams = "Parâmetros de execução";
+        public const string ModelDefault = "Definir como padrão";
+
+        // /modelos/providers
+        public const string Providers = "Provedores";
+        public const string ProvidersList = "Ver provedores disponíveis";
+        public const string ProvidersConnect = "Conectar um provedor";
+        public const string ProvidersStatus = "Status dos provedores";
+
+        // /modelos/local-models
+        public const string LocalModels = "Modelos locais";
+        public const string LocalModelsList = "Modelos baixados no PC";
+        public const string LocalModelsPull = "Baixar novo modelo";
+        public const string LocalModelsEndpoint = "Endpoint do servidor local";
+
+        // /agents
+        public const string AgentsSwitch = "Trocar agente ativo";
+        public const string AgentsSubagents = "Subagentes";
+        public const string AgentsRules = "Comportamento & Regras";
+        public const string AgentsPrompt = "Ver prompt de sistema";
+        public const string AgentsPermissions = "Permissões de ferramentas";
+        public const string AgentsSteps = "Limite de passos do loop";
+
+        // /session
+        public const string SessionNew = "Nova sessão";
+        public const string SessionResume = "Retomar sessão salva";
+        public const string SessionRename = "Renomear sessão atual";
+        public const string SessionCompact = "Compactar contexto";
+        public const string SessionFork = "Criar fork da sessão";
+        public const string SessionClear = "Limpar mensagens da conversa";
+        public const string SessionContext = "Inspecionar contexto e tokens";
+
+        // /system
+        public const string ThemeAppearance = "Aparência";
+        public const string ThemeColors = "Tema / cores da TUI";
+        public const string ThemeDensity = "Densidade do HUD";
+        public const string Keys = "Atalhos de teclado";
+        public const string KeysHelp = "Ver mapa de teclas";
+        public const string Doctor = "Diagnóstico do Harness";
+        public const string DoctorBackend = "Status do backend";
+        public const string DoctorLogs = "Logs recentes";
+
+        // /exit
+        public const string ExitQuit = "Encerrar CorviCode";
     }
 
     /// <summary>Limites de apresentação da TUI.</summary>
@@ -49,9 +202,16 @@ public static partial class Constants
         public const int ContextWindowTokens = 32768;
         public const int TabWidth = 18;
         public const int SessionTabLabelChars = 8;
+
+        /// <summary>Teto do título exibido na aba (evita estouro da barra com títulos longos).</summary>
+        public const int TabTitleChars = 32;
         public const int MenuLabelColumn = 58;
         public const int MenuMaxItemRows = 10;
         public const int MenuHeaderLines = 2;
         public const int DraftTitleChars = 48;
+        public const int CtrlCDebounceMilliseconds = 80;
+        public const int MaxTabShortcuts = 9;
+        public const int ApprovalInputChars = 160;
+        public const int ThinkingIntervalMilliseconds = 350;
     }
 }

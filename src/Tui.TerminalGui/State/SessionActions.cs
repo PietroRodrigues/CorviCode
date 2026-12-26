@@ -2,15 +2,22 @@
 // src/Tui/src/state/reducers.ts.
 // Origem: redutor puro da TUI OpenTUI.
 // Finalidade: entradas tipadas que o SessionReducer aplica ao SessionState.
+using Contracts.Models;
+
 namespace CorviCode.Tui.State;
 
 public abstract record SessionAction;
 
-public sealed record SubmitAction(string CorrelationId, string Text) : SessionAction;
+public sealed record SubmitAction(
+    string CorrelationId,
+    string Text,
+    long StartedAtTicks = 0) : SessionAction;
 
 public sealed record StreamDeltaAction(string CorrelationId, string Text) : SessionAction;
 
-public sealed record StreamFinalAction(string CorrelationId) : SessionAction;
+public sealed record StreamFinalAction(
+    string CorrelationId,
+    long FinishedAtTicks = 0) : SessionAction;
 
 public sealed record CancelAction(string? CorrelationId) : SessionAction;
 
@@ -23,3 +30,25 @@ public sealed record SessionSwitchAction(string CorrelationId, string SessionId)
 public sealed record StatusAction(string Status) : SessionAction;
 
 public sealed record SystemAction(string Message) : SessionAction;
+
+/// <summary>Snapshot publicado pelo orquestrador (abertura/troca/fim de turno).</summary>
+public sealed record SnapshotAction(SessionSnapshot Snapshot) : SessionAction;
+
+/// <summary>Métrica de contexto (context_metrics): usado/limite/percentual.</summary>
+public sealed record ContextAction(int Used, int Limit, double Percent) : SessionAction;
+
+/// <summary>Ferramenta solicitada pelo modelo (tool_request).</summary>
+public sealed record ToolRequestAction(string CorrelationId, PendingToolRequest Request)
+    : SessionAction;
+
+/// <summary>Resultado de ferramenta executada (tool_result).</summary>
+public sealed record ToolResultAction(
+    string CorrelationId,
+    string ToolRequestId,
+    string Name,
+    bool Ok,
+    string Text) : SessionAction;
+
+/// <summary>Erro do host/orquestrador (error_event).</summary>
+public sealed record ErrorAction(string CorrelationId, string Code, string Message)
+    : SessionAction;

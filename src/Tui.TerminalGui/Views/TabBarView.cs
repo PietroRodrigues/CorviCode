@@ -5,13 +5,19 @@ using CorviCode.Tui.App;
 using CorviCode.Tui.State;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
+using Cst = Contracts.Constants.Constants;
 
 namespace CorviCode.Tui.Views;
 
 public sealed class TabBarView : View
 {
-    private const int TabWidth = 18;
     private SessionTabsState _tabs = SessionTabsState.Empty;
+
+    public TabBarView()
+    {
+        CanFocus = false;
+        Theme.Apply(this);
+    }
 
     public void SetTabs(SessionTabsState tabs)
     {
@@ -27,13 +33,22 @@ public sealed class TabBarView : View
         var index = 0;
         foreach (var sessionId in _tabs.Tabs)
         {
-            var label = SessionTabs.ShortSessionId(_tabs.LabelOf(sessionId) ?? sessionId);
+            // Título quase completo: só corta no teto largo da barra, nunca
+            // no truncamento curto de 8 caracteres do rótulo curto.
+            var label = SessionTabs.ShortSessionId(
+                _tabs.LabelOf(sessionId) ?? sessionId,
+                Cst.TuiLimits.TabTitleChars);
+            var text = $" {index + 1}·{label} ";
+
+            // Largura dinâmica: cada aba ocupa exatamente o seu texto (com o
+            // TabWidth como piso), evitando truncar cedo e desperdiçar linha.
+            var width = Math.Max(Cst.TuiLimits.TabWidth, text.Length);
             var tab = new Label
             {
-                Text = $" {index + 1}·{label} ",
+                Text = text,
                 X = Pos.Absolute(column),
                 Y = Pos.Absolute(0),
-                Width = Dim.Absolute(TabWidth),
+                Width = Dim.Absolute(width),
                 Height = Dim.Absolute(1)
             };
 
@@ -47,7 +62,7 @@ public sealed class TabBarView : View
             }
 
             Add(tab);
-            column += TabWidth;
+            column += width;
             index++;
         }
     }

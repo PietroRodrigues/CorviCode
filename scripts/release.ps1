@@ -118,31 +118,6 @@ try {
             throw "dotnet test falhou com codigo $LASTEXITCODE."
         }
 
-        Write-Host "Executando verificacoes da TUI..."
-        Push-Location (Join-Path $Root 'src\Tui')
-        try {
-            & bun install --frozen-lockfile
-            if ($LASTEXITCODE -ne 0) {
-                throw "bun install falhou com codigo $LASTEXITCODE."
-            }
-
-            & bun run check:arch
-            if ($LASTEXITCODE -ne 0) {
-                throw "bun run check:arch falhou com codigo $LASTEXITCODE."
-            }
-
-            & bun run typecheck
-            if ($LASTEXITCODE -ne 0) {
-                throw "bun run typecheck falhou com codigo $LASTEXITCODE."
-            }
-
-            & bun test
-            if ($LASTEXITCODE -ne 0) {
-                throw "bun test falhou com codigo $LASTEXITCODE."
-            }
-        } finally {
-            Pop-Location
-        }
     }
 
     if (-not $SkipBuild) {

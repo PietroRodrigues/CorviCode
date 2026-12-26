@@ -2,18 +2,32 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Tui Full Stack (Serve + Attach)",
-      "type": "node",
+      // TUI Terminal.Gui: Core, Ollama e interface no mesmo processo.
+      "name": "TUI (.NET in-process)",
+      "type": "coreclr",
       "request": "launch",
-      "runtimeExecutable": "bun",
-      "runtimeArgs": [
-        "run",
-        "src/index.ts"
-      ],
-      "cwd": "${workspaceFolder}/src/Tui",
+      "preLaunchTask": "build-debug",
+      "program": "${workspaceFolder}/artifacts/bin/Tui.TerminalGui/debug/CorviCode.Tui.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "stopAtEntry": false,
-      "preLaunchTask": "debug-prep",
+      "env": {
+        "PI_WORKSPACE": "${workspaceFolder}",
+        "PI_DEBUG": "1"
+      }
+    },
+    {
+      // Launcher do harness: inicia a TUI como processo filho (sem Bun/NDJSON).
+      "name": "Supervisor (launcher + TUI)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-debug",
+      "program": "${workspaceFolder}/artifacts/bin/CorviCode/debug/CorviCode.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "stopAtEntry": false,
       "env": {
         "PI_WORKSPACE": "${workspaceFolder}",
         "PI_DEBUG": "1"

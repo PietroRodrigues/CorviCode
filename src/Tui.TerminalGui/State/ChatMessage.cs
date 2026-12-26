@@ -18,7 +18,8 @@ public sealed record ChatMessage(
     string Text,
     bool Streaming = false,
     string? Name = null,
-    bool? Ok = null)
+    bool? Ok = null,
+    string? Metrics = null)
 {
     public ChatMessage WithText(string text) => this with { Text = text };
 

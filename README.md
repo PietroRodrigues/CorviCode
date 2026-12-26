@@ -2,13 +2,13 @@
 
 [![CI](https://github.com/PietroRodrigues/CorviCode/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PietroRodrigues/CorviCode/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/github/v/release/PietroRodrigues/CorviCode?color=3FB950&label=Última%20versão)](https://github.com/PietroRodrigues/CorviCode/releases/latest)
 
-**Status: em desenvolvimento ativo.** O núcleo de execução, a comunicação entre TUI e backend, as ferramentas locais, a persistência de sessões e a pipeline de validação estão implementados. Recursos e contratos ainda podem evoluir; este README, `Contracts` e `src/Tui/src/protocol/schema.ts` descrevem o comportamento e o contrato NDJSON v1 implementados no repositório.
+**Status: em desenvolvimento ativo.** O núcleo de execução, a interface de terminal, as ferramentas locais, a persistência de sessões e a pipeline de validação estão implementados. Recursos e contratos ainda podem evoluir; este README e `Contracts` descrevem o comportamento implementado no repositório.
 
 O CorviCode é um *harness* — ambiente de execução controlado — para um assistente de IA no terminal. Ele separa a interface do agente:
 
-- a **TUI** (Bun + OpenTUI) cuida do terminal, da digitação e da renderização;
-- o **backend** (`CorviCode`, .NET) executa o agente, as ferramentas e a persistência;
-- os dois conversam apenas por **NDJSON v1**, um JSON por linha (contrato em `Contracts` e espelho em `src/Tui/src/protocol/schema.ts`).
+- a **TUI** (`src/Tui.TerminalGui`, Terminal.Gui v2 / .NET) cuida do terminal, da digitação e da renderização;
+- o **Core** (agente, ferramentas e persistência) roda **no mesmo processo** da interface;
+- o launcher `CorviCode` só supervisiona o processo da TUI; o protocolo NDJSON v1 continua existindo em `Contracts` para o modo `--serve` e para clientes externos.
 
 Hoje o único provider implementado é o **Ollama local**. A arquitetura foi preparada para receber outros providers, inclusive remotos com chave de API, mas isso ainda é evolução planejada — não é comportamento atual. Não há telemetria externa: diagnósticos e eventos ficam em arquivos locais em `artifacts/debug/`.
 
@@ -44,24 +44,24 @@ Ele não é uma versão final de produto. Partes já estão estáveis e cobertas
 As dependências apontam sempre para a camada interna:
 
 ```text
-Tui ──NDJSON──> CorviCode ──> Infrastructure ──> Core ──> Contracts
+Tui.TerminalGui ──> CorviCode ──> Infrastructure ──> Core ──> Contracts
 ```
 
 | Camada | Responsabilidade |
 |---|---|
-| `Tui` | Interface de terminal: entrada, saída, estado reativo e cliente do protocolo. |
-| `CorviCode` | Composition root, ponte NDJSON, configuração, logging e supervisão da TUI. |
+| `Tui.TerminalGui` | Interface de terminal (Terminal.Gui v2): views, estado puro, layout e ponte in-process com o Core. |
+| `CorviCode` | Composition root, configuração, logging, serviço local opcional e supervisão do processo da TUI. |
 | `Infrastructure` | Ollama, ferramentas e persistência de sessões (transcript JSONL + metadados). |
 | `Core` | Orçamento de contexto, orquestrador e políticas. Não conhece HTTP, disco, host ou terminal. |
 | `Contracts` | Envelope, comandos, eventos, snapshot, metadados e constantes compartilhadas. É o único vocabulário comum. |
 
-A fronteira entre TUI e backend é o protocolo. Para mudar mensagens, é preciso atualizar `Contracts` e o espelho/transporte em `src/Tui/src/protocol/` juntos.
+A fronteira entre interface e núcleo é a ponte in-process (`LlmTurnBridge` + `TuiEventSink`): comandos entram como chamadas de serviço e eventos chegam por `IEventSink`, sem serialização.
 
 ### Decisões técnicas e trade-offs
 
-- **C#/.NET no backend:** concentra orquestração, ferramentas, persistência e integração local em um runtime tipado e testável.
-- **TypeScript + Bun na TUI:** mantém a interface de terminal independente do ciclo de vida e das regras internas do agente.
-- **NDJSON v1 como contrato:** permite streaming de eventos e comandos por mensagens delimitadas por linha, sem compartilhar estruturas internas entre as duas aplicações. O custo é manter contrato, cliente e documentação sincronizados.
+- **C#/.NET no Core:** concentra orquestração, ferramentas, persistência e integração local em um runtime tipado e testável.
+- **Terminal.Gui v2 na TUI:** mantém a interface no mesmo processo e na mesma linguagem do núcleo; o estado é puro (`State/`) e testável sem driver de terminal.
+- **NDJSON v1 como contrato opcional:** continua disponível para o modo `--serve` e clientes externos; a TUI não o usa. O custo de mantê-lo é apenas de manutenção do contrato.
 - **Ollama local como provider atual:** permite executar modelos no próprio computador e manter as interações locais. Outros providers são uma possibilidade arquitetural, não uma funcionalidade implementada.
 - **Workspace sandbox e aprovação:** restringem o escopo das ferramentas e exigem confirmação para operações sensíveis. A segurança depende também da configuração do workspace e das permissões concedidas pelo usuário.
 
@@ -69,17 +69,17 @@ A fronteira entre TUI e backend é o protocolo. Para mudar mensagens, é preciso
 
 | Modo | Comando | Uso |
 |---|---|---|
-| **Supervise** (padrão) | `dotnet run --project src/CorviCode.csproj` | Inicia o serviço local (`--serve`) e a TUI supervisionada. |
-| **Serviço** | `dotnet run --project src/CorviCode.csproj -- --serve` | Sobe apenas o serviço NDJSON em loopback. |
+| **TUI** (padrão) | `dotnet run --project src/Tui.TerminalGui` | Abre a interface com o Core no mesmo processo. |
+| **Supervise** | `dotnet run --project src/CorviCode.csproj` | Launcher: localiza e inicia o executável da TUI. |
+| **Serviço** | `dotnet run --project src/CorviCode.csproj -- --serve` | Sobe apenas o serviço local em loopback. |
 | **Stdio** | `dotnet run --project src/CorviCode.csproj -- --bridge stdio` | Backend NDJSON sobre stdin/stdout (fallback/testes). |
-| **Attach** | `bun run src/index.ts` (com `PI_HOST_ENDPOINT`) | TUI conecta a um serviço já rodando. |
 
 ### Ciclo de vida
 
-1. O supervisor inicia `CorviCode --serve`, aguarda o endpoint ficar vivo e injeta `PI_HOST_ENDPOINT` na TUI.
-2. A TUI conecta por socket loopback (NDJSON v1) ou cai para `--bridge stdio` se o endpoint não existir.
-3. Ao sair (`/sair` ou `/exit`), o supervisor drena o turno, salva a sessão, fecha conexões, para o host e encerra a árvore de processos.
-4. O Job Object do Windows garante que, mesmo com `Stop-Process` ou `Shift+F5`, todos os processos filhos são encerrados.
+1. O `PiRuntime` (modo Supervise) resolve o executável da TUI (instalação empacotada ou `artifacts/bin/Tui.TerminalGui`) e o inicia com `PI_WORKSPACE`.
+2. A TUI compõe o próprio host (Core + Ollama + ferramentas) e renderiza com Terminal.Gui v2.
+3. Ao sair (`/sair` ou `/exit`), o processo da TUI encerra o host, salva a sessão e para o Ollama iniciado por ele.
+4. O Job Object do Windows garante que, mesmo com `Stop-Process` ou `Shift+F5`, o processo da TUI seja encerrado junto.
 
 ## Como o projeto está sendo construído
 
@@ -87,8 +87,8 @@ O desenvolvimento é incremental e orientado por requisitos e critérios de acei
 
 - cada entrega é pequena, implementada com testes e validada antes de ser integrada;
 - números, textos e nomes compartilhados ficam em `Contracts/Constants`, para evitar valores duplicados;
-- **guardrails** impedem deriva da arquitetura: `tests/Bridge.Tests/StructureTests.cs` no backend e `src/Tui/scripts/check-architecture.ts` na TUI;
-- a CI reproduz a validação local: build .NET, testes .NET, checagem de arquitetura da TUI, typecheck, testes e build da TUI.
+- **guardrails** impedem deriva da arquitetura: `tests/Bridge.Tests/StructureTests.cs` (árvore e fronteiras) e `tests/Core.Tests/ConstantsTests.cs` (literais fora de `Constants`);
+- a CI reproduz a validação local: build .NET, testes .NET, smoke test do serviço e empacotamento.
 
 Fluxo recomendado para quem entra no projeto: escolher um item do backlog local → entender a camada afetada → implementar com teste → rodar os comandos de [Verificação](#verificação) → atualizar o status do item → commit.
 
@@ -102,8 +102,8 @@ CorviCode/
 │   ├── Contracts/            envelope, comandos, eventos, snapshot, metadados e constantes
 │   ├── Core/                 abstrações, orquestrador, budget e políticas
 │   ├── Infrastructure/       Ollama, ferramentas e persistência (transcript + metadados)
-│   ├── Tui/                  Bun + OpenTUI (protocol/state/ui/telemetry + tests)
-│   ├── CorviCode.csproj            projeto do backend
+│   ├── Tui.TerminalGui/      TUI em Terminal.Gui v2 (App/State/Views/Services)
+│   ├── CorviCode.csproj            projeto do launcher/host
 │   ├── Program.cs               composition root (delega ao PiRuntime)
 │   ├── appsettings.json         configuração padrão do host
 │   ├── Bridge/                  leitura/escrita NDJSON e despacho de comandos
@@ -115,7 +115,8 @@ CorviCode/
 ├── tests/
 │   ├── Core.Tests/
 │   ├── Infrastructure.Tests/
-│   └── Bridge.Tests/
+│   ├── Bridge.Tests/
+│   └── Tui.Tests/
 ├── Directory.Build.props        TFM, nullable e artifacts centralizados
 ├── Directory.Packages.props     versões centralizadas de pacotes
 ├── global.json                  versão fixa do .NET
@@ -124,7 +125,7 @@ CorviCode/
 └── README.md
 ```
 
-`.corvicode/` (snapshots/transcripts), `artifacts/` (binários e logs), `node_modules/`, `BACKLOG.md` na raiz e os rascunhos em `docs/` (`ARCHITECTURE_PLAN.md`, `protocol-v1.md`, `BACKLOG.md`) são ignorados pelo Git. O contrato técnico ativo tem como fonte de verdade `Contracts` e o espelho TypeScript em `src/Tui/src/protocol/schema.ts`.
+`.corvicode/` (snapshots/transcripts), `artifacts/` (binários e logs), `BACKLOG.md` na raiz e os rascunhos em `docs/` (`ARCHITECTURE_PLAN.md`, `protocol-v1.md`, `BACKLOG.md`) são ignorados pelo Git. A fonte de verdade dos literais compartilhados é `src/Contracts/Constants`.
 
 ## Versões publicadas e executável
 
@@ -162,7 +163,6 @@ Depois de enviar os arquivos para docs/media/, remova somente os delimitadores H
 |---|---|
 | [.NET SDK 10.0.400](https://dotnet.microsoft.com/download) | Versão fixada em `global.json`. |
 | [Ollama](https://ollama.com/download) | Precisa estar instalado; o Pi não instala o Ollama. |
-| [Bun 1.4.5+](https://bun.sh/) | Necessário para a TUI; a CI usa 1.4.5. |
 | Git | Usado para ler a branch exibida no snapshot. |
 
 ## Primeira execução
@@ -176,10 +176,10 @@ Copy-Item .env.example .env
 
 # 3. Compile e inicie tudo
 dotnet build CorviCode.slnx --configuration Debug
-dotnet run --project src/CorviCode.csproj
+dotnet run --project src/Tui.TerminalGui
 ```
 
-Se a TUI não estiver com as dependências instaladas, o supervisor roda `bun install --frozen-lockfile` automaticamente. Saia com `/sair` ou `/exit`: TUI e backend são encerrados; o Ollama continua aberto para a próxima execução, a menos que `OLLAMA_STOP_ON_EXIT=1`.
+Saia com `/sair` ou `/exit`: o processo da TUI encerra o host e a árvore; o Ollama continua aberto para a próxima execução, a menos que `OLLAMA_STOP_ON_EXIT=1`.
 
 Para validar o ambiente sem abrir o terminal:
 
@@ -193,36 +193,40 @@ dotnet run --project src/CorviCode.csproj
 ## Como funciona em execução
 
 ```text
+dotnet run --project src/Tui.TerminalGui
+  └─> CorviCode.Tui (Terminal.Gui v2)
+        ├─> SessionOrchestratorRegistry + ToolExecutionCoordinator (Core)
+        ├─> OllamaBootstrapper (provedor local)
+        └─> TuiEventSink ──> SessionStore ──> Views
+
 dotnet run --project src/CorviCode.csproj
   └─> PiRuntime (supervise)
-        └─> TuiProcessSupervisor
-              ├─> CorviCode --serve (loopback, endpoint em host.json)
-              └─> bun run src/index.ts (PI_HOST_ENDPOINT)
-                    └─> NDJSON v1 (socket) ──> TUI
+        └─> TuiProcessSupervisor ──> CorviCode.Tui (mesmo executável acima)
 ```
 
-- Sem flags, o `PiRuntime` supervisiona: inicia `--serve` e a TUI conectada por socket.
-- Com `--serve`, o `PiRuntime` sobe apenas o serviço NDJSON em loopback.
+- Sem flags, o `PiRuntime` apenas localiza e inicia o executável da TUI.
+- Com `--serve`, o `PiRuntime` sobe apenas o serviço local em loopback.
 - Com `--bridge stdio`, o `PiRuntime` vira o backend NDJSON sobre stdin/stdout (fallback).
-- O `stdout` do backend é reservado ao protocolo; logs e diagnósticos vão para arquivos.
+- O `stdout` é reservado à interface; logs e diagnósticos vão para arquivos.
 - O backend reaproveita um Ollama já aberto e só inicia `ollama serve` quando não há instância respondendo (`OLLAMA_AUTO_START=1`).
 - Eventos de um mesmo `correlationId` chegam em ordem; turnos diferentes podem intercalar, mas o agente executa um por vez.
 
 ## Depuração no VS Code
 
-A única configuração em `.vscode/launch.json` é **Tui Full Stack (Serve + Attach)**: a TUI conectada ao serviço NDJSON (ou ao backend em stdio, quando não há endpoint publicado), com debug via Bun no terminal integrado:
+As configurações em `.vscode/launch.json` são **TUI (.NET in-process)** e **Supervisor (launcher + TUI)**, ambas com `console: integratedTerminal`:
 
 | Configuração (F5) | O que abre |
 |---|---|
-| **Tui Full Stack (Serve + Attach)** | TUI + backend juntos, com debug da TUI via Bun. |
+| **TUI (.NET in-process)** | Depura a interface e o Core no mesmo processo. |
+| **Supervisor (launcher + TUI)** | Depura o launcher que inicia o executável da TUI. |
 
-- O `preLaunchTask` (`debug-prep`) encerra processos de depuração anteriores, compila a solution em Debug e instala as dependências da TUI.
+- O `preLaunchTask` (`build-debug`) encerra processos de depuração anteriores e compila a solution em Debug.
 - Logs continuam em `artifacts/debug/`.
 
 ## Solução de problemas
 
-- **Acentos ou emoji aparecem como quadrado com “?”:** o Bun já coloca o console em UTF-8; o que falta é cobertura da fonte do terminal. Use o Windows Terminal (ou uma fonte com Cascadia/Nerd Font) para emojis; as marcas internas da interface (`+`, `x`, `*`) já usam ASCII para funcionar em terminais legados.
-- **Ctrl+C não copia:** a TUI escreve no clipboard nativo do host e só mostra “Copiado!” quando a escrita é confirmada. Em sessão remota, o OSC 52 só é tentado quando o terminal declara suporte.
+- **Acentos ou emoji aparecem como quadrado com “?”:** falta cobertura da fonte do terminal. Use o Windows Terminal (ou uma fonte com Cascadia/Nerd Font) para emojis; as marcas internas da interface (`+`, `x`, `*`) já usam ASCII para funcionar em terminais legados.
+- **Ctrl+C não copia:** a TUI escreve no clipboard do driver Terminal.Gui e só confirma quando a escrita é aceita; sem suporte do terminal, o status mostra a falha.
 
 ## Persistência estruturada
 
@@ -303,9 +307,8 @@ pwsh scripts/package-release.ps1 -Version 0.3.1 -SkipInstaller -Zip
 
 A GitHub Actions executa a validação em Windows a cada push, pull request e execução manual. O workflow cobre:
 
-- restore, build e testes da solução .NET;
-- testes e verificações estruturais da TUI;
-- análise de tipos e build da TUI;
+- restore, build e testes da solução .NET (incluindo `tests/Tui.Tests`);
+- guardrails de arquitetura e de constantes;
 - smoke test do serviço local sem iniciar o Ollama;
 - geração e validação do pacote portátil.
 
@@ -314,16 +317,9 @@ O status atual pode ser acompanhado pelo badge no início deste documento. A exi
 ## Verificação
 
 ```powershell
-# Backend (.NET)
+# Backend + TUI (.NET)
 dotnet build CorviCode.slnx -c Debug
 dotnet test CorviCode.slnx -c Debug
-
-# TUI (Bun)
-cd src/Tui
-bun run check:arch
-bun run typecheck
-bun test
-bun run build
 
 # Empacotamento portátil (sem instalador)
 pwsh scripts/package-release.ps1 -Version 0.1.0 -SkipInstaller -Zip

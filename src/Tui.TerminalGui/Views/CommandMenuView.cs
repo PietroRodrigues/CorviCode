@@ -1,46 +1,47 @@
-// Menu de comandos sobreposto: rótulo legível à esquerda e comando à direita.
-// Origem: CommandMenu.tsx + menuLayout.ts da TUI OpenTUI (exibição invertida).
-// Finalidade: estrutura base de renderização; navegação/ações completas
-// serão ligadas ao CommandMenuStore em passos seguintes.
+// Menu/seletor sobreposto: rótulo legível à esquerda e detalhe à direita.
+// Origem: CommandMenu.tsx + SelectionPanel.tsx + menuLayout.ts da TUI OpenTUI.
+// Finalidade: overlay genérico (menu "/", seletor de sessões/modelos e painéis
+// de informação); toda a navegação/ações vivem no App e no estado puro.
 using CorviCode.Tui.App;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
+using Cst = Contracts.Constants.Constants;
 
 namespace CorviCode.Tui.Views;
 
-public sealed record CommandMenuItem(string Id, string Command, string Label, string Right, bool Active = false);
+public sealed record CommandMenuItem(string Id, string Command, string Label, string Right);
 
 public sealed class CommandMenuView : View
 {
-    private const int LabelColumn = 58;
-    private const int HeaderLines = 2;
-    private const int MaxItemRows = 10;
-
-    private IReadOnlyList<CommandMenuItem> _items = [];
-    private int _selected;
-
     public CommandMenuView()
     {
         Theme.Apply(this);
         Visible = false;
+        CanFocus = false;
     }
 
-    public void Render(IReadOnlyList<CommandMenuItem> items, int selectedIndex, string pathLabel)
+    /// <summary>Renderiza cabeçalho, busca, janela deslizante de itens e rodapé.</summary>
+    public void Render(
+        string title,
+        string pathLabel,
+        IReadOnlyList<CommandMenuItem> items,
+        int selectedIndex,
+        string footer,
+        string search = "")
     {
-        _items = items;
-        _selected = selectedIndex;
         RemoveAll();
 
-        // A altura do painel é definida pelo App (overlay sobre o chat);
-        // aqui só posicionamos cabeçalho, linhas e rodapé.
-        var visible = items.Take(MaxItemRows).ToList();
+        var maxRows = Cst.TuiLimits.MenuMaxItemRows;
+        var start = Math.Clamp(selectedIndex - 2, 0, Math.Max(0, items.Count - maxRows));
+        var visible = items.Skip(start).Take(maxRows).ToList();
+        var headerLines = Cst.TuiLimits.MenuHeaderLines;
 
-        AddHeader(pathLabel);
+        AddHeader(title, pathLabel, search);
 
-        var row = HeaderLines;
+        var row = headerLines;
         if (visible.Count == 0)
         {
-            AddRow(" Nenhum item corresponde ao filtro.", string.Empty, selected: false, row);
+            AddRow(Cst.TuiText.MenuNoMatches, string.Empty, selected: false, row);
             row++;
         }
         else
@@ -48,37 +49,42 @@ public sealed class CommandMenuView : View
             for (var index = 0; index < visible.Count; index++)
             {
                 var item = visible[index];
-                AddRow($" {item.Label}", item.Right, index == _selected, row);
+                var marker = start + index == selectedIndex
+                    ? $" {Cst.TuiText.SelectedMarker} "
+                    : "   ";
+                AddRow($"{marker}{item.Label}", item.Right, start + index == selectedIndex, row);
                 row++;
             }
         }
 
-        AddFooter(row);
+        AddFooter(row, footer);
     }
 
-    private void AddHeader(string pathLabel)
+    private void AddHeader(string title, string pathLabel, string search)
     {
-        var title = new Label
+        var headerText = pathLabel.Length > 0 ? $" {title} · {pathLabel}" : $" {title}";
+        var header = new Label
         {
-            Text = " CorviCode · Menu",
+            Text = headerText,
             X = Pos.Absolute(1),
             Y = Pos.Absolute(0),
             Width = Dim.Fill(),
             Height = Dim.Absolute(1)
         };
-        Theme.ApplyAccent(title);
-        Add(title);
+        Theme.ApplyAccent(header);
+        Add(header);
 
-        var path = new Label
+        var query = search.Length > 0 ? search : Cst.TuiText.SearchPlaceholder;
+        var searchLabel = new Label
         {
-            Text = $" {pathLabel}",
+            Text = $" {Cst.TuiText.SearchLabel}{query}",
             X = Pos.Absolute(1),
             Y = Pos.Absolute(1),
             Width = Dim.Fill(),
             Height = Dim.Absolute(1)
         };
-        Theme.Apply(path);
-        Add(path);
+        Theme.Apply(searchLabel);
+        Add(searchLabel);
     }
 
     private void AddRow(string label, string right, bool selected, int row)
@@ -88,7 +94,7 @@ public sealed class CommandMenuView : View
             Text = label,
             X = Pos.Absolute(1),
             Y = Pos.Absolute(row),
-            Width = Dim.Absolute(LabelColumn),
+            Width = Dim.Absolute(Cst.TuiLimits.MenuLabelColumn),
             Height = Dim.Absolute(1)
         };
 
@@ -117,17 +123,17 @@ public sealed class CommandMenuView : View
         Add(rightLabel);
     }
 
-    private void AddFooter(int row)
+    private void AddFooter(int row, string footer)
     {
-        var footer = new Label
+        var footerLabel = new Label
         {
-            Text = " ↑↓ navegar · Enter abrir · Esc fechar",
+            Text = $" {footer}",
             X = Pos.Absolute(1),
             Y = Pos.Absolute(row),
             Width = Dim.Fill(),
             Height = Dim.Absolute(1)
         };
-        Theme.Apply(footer);
-        Add(footer);
+        Theme.Apply(footerLabel);
+        Add(footerLabel);
     }
 }

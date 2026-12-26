@@ -6,13 +6,10 @@ public static partial class Constants
 
     /// <summary>Argumentos e comandos passados aos processos.</summary>
     // Origem: argumentos de processos externos
-    // Finalidade: comandos, flags e sinais repassados ao Ollama/bun/git.
+    // Finalidade: comandos, flags e sinais repassados ao Ollama/git.
     public static class Commands
     {
         public const string OllamaServe = "serve";
-        public const string BunInstall = "install";
-        public const string BunFrozenLockfile = "--frozen-lockfile";
-        public const string BunRun = "run";
         public const string GitCurrentBranch = "rev-parse --abbrev-ref HEAD";
     }
 
@@ -231,6 +228,7 @@ public static partial class Constants
         public const string EditArrow = "=>";
         public const string ClearReason = "clear";
         public const string ShutdownReason = "shutdown";
+        public const string UserCancelReason = "user_cancel";
         public const string TrueValue = "1";
         public const string FalseValue = "0";
         public const string TrueWord = "true";
@@ -239,7 +237,6 @@ public static partial class Constants
         public const string BridgeFlagPrefix = "--bridge=";
         public const string BridgeTransportStdio = "stdio";
         public const string ServeFlag = "--serve";
-        public const string InspectorFlagPrefix = "--inspect=";
         public const string HostLogPrefix = "[CorviCode] ";
         public const string UnknownBranch = "—";
         public const string NotSetValue = "<não definido>";

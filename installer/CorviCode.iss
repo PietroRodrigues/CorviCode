@@ -25,7 +25,7 @@ Compression=lzma2/max
 SolidCompression=yes
 OutputDir=installer
 OutputBaseFilename=CorviCode-setup-{#AppVersion}-win-x64
-UninstallDisplayIcon={app}\runtime\bun.exe
+UninstallDisplayIcon={app}\tui\CorviCode.Tui.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -35,14 +35,9 @@ Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; Flags: un
 
 [Files]
 Source: "payload\backend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "payload\runtime\bun.exe"; DestDir: "{app}\runtime"; Flags: ignoreversion
-Source: "payload\tui\dist\*"; DestDir: "{app}\tui\dist"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "payload\tui\node_modules\*"; DestDir: "{app}\tui\node_modules"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "payload\tui\package.json"; DestDir: "{app}\tui"; Flags: ignoreversion
-Source: "payload\tui\bun.lock"; DestDir: "{app}\tui"; Flags: ignoreversion
+Source: "payload\tui\*"; DestDir: "{app}\tui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "payload\corvi.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\corvi-service.cmd"; DestDir: "{app}"; Flags: ignoreversion
-Source: "payload\corvi-attach.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\bootstrap-ollama.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\START_HERE.md"; DestDir: "{app}"; Flags: ignoreversion

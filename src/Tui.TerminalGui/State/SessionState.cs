@@ -15,13 +15,24 @@ public sealed record SessionInfo(
 
 public sealed record ContextUsage(int Used, int Limit, int Percent);
 
+/// <summary>Ferramenta aguardando decisão do usuário (tool_request).</summary>
+public sealed record PendingToolRequest(
+    string Id,
+    string Name,
+    string Input,
+    bool RequiresDecision);
+
 public sealed record SessionState(
     IReadOnlyList<ChatMessage> Messages,
     ContextUsage Context,
     SessionInfo Session,
     string Status,
     string? ActiveCorrelationId,
-    IReadOnlyList<string> AwaitingDone)
+    IReadOnlyList<string> AwaitingDone,
+    IReadOnlyList<string> Cancelled,
+    PendingToolRequest? PendingToolRequest,
+    long? TurnStartedAtTicks = null,
+    int? TurnStartTokens = null)
 {
     public static SessionState Initial { get; } = new(
         [],
@@ -34,7 +45,9 @@ public sealed record SessionState(
             Cst.TuiText.Ellipsis),
         Cst.TuiStatus.Connecting,
         null,
-        []);
+        [],
+        [],
+        null);
 
     public bool Busy => ActiveCorrelationId is not null;
 
