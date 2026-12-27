@@ -1,10 +1,11 @@
 // Ancoragem única de todas as views da TUI na API v2.6.0.
 // Finalidade: manter tab bar (linha 0), chat, aprovação, prompt e status
-// (última linha) sem sobreposição nem altura zero, inclusive quando o painel
+// (rodapé) sem sobreposição nem altura zero, inclusive quando o painel
 // de aprovação aparece/desaparece durante um turno.
 using CorviCode.Tui.Views;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
+using Cst = Contracts.Constants.Constants;
 
 namespace CorviCode.Tui.App;
 
@@ -34,18 +35,16 @@ public static class TerminalGuiLayout
         tabBar.Width = Dim.Fill();
         tabBar.Height = Dim.Absolute(1);
 
-        // Rodapé: status na última linha; prompt ancorado na linha imediatamente
-        // acima via Pos.Top(status) - 1 (equivalente a Pos.AnchorEnd(2), mas
-        // derivado do próprio status para não haver divergência de offset).
+        // Rodapé: status em 2 linhas; prompt como painel dedicado acima.
         status.X = Pos.Absolute(0);
-        status.Y = Pos.AnchorEnd(1);
+        status.Y = Pos.AnchorEnd(Cst.TuiLimits.StatusBarHeight);
         status.Width = Dim.Fill();
-        status.Height = Dim.Absolute(1);
+        status.Height = Dim.Absolute(Cst.TuiLimits.StatusBarHeight);
 
         input.X = Pos.Absolute(0);
-        input.Y = Pos.Top(status) - 1;
+        input.Y = Pos.AnchorEnd(Cst.TuiLimits.InputPanelMinHeight + Cst.TuiLimits.StatusBarHeight);
         input.Width = Dim.Fill();
-        input.Height = Dim.Absolute(1);
+        input.Height = Dim.Absolute(Cst.TuiLimits.InputPanelMinHeight);
 
         // Aprovação fica acima do prompt e só ocupa linhas quando há decisão.
         approval.X = Pos.Absolute(0);
@@ -81,7 +80,27 @@ public static class TerminalGuiLayout
     {
         approval.Visible = visible;
         approval.Height = Dim.Absolute(visible ? ApprovalView.PanelHeight : 0);
-        input.Y = Pos.Top(status) - (visible ? ApprovalView.PanelHeight + 1 : 1);
+        UpdateInputLayout(root, input, status, approval, input.DesiredHeight);
+    }
+
+    public static void UpdateInputLayout(
+        Window root,
+        InputView input,
+        StatusBarView status,
+        ApprovalView approval,
+        int desiredHeight)
+    {
+        var approvalHeight = approval.Visible ? ApprovalView.PanelHeight : 0;
+        var min = Cst.TuiLimits.InputPanelMinHeight;
+        var max = Cst.TuiLimits.InputPanelMaxHeight;
+        var height = Math.Clamp(desiredHeight <= 0 ? min : desiredHeight, min, max);
+
+        // Garante espaço mínimo para chat+tab em telas pequenas.
+        var maxByWindow = Math.Max(min, root.Frame.Height - Cst.TuiLimits.StatusBarHeight - approvalHeight - 2);
+        height = Math.Clamp(height, min, Math.Min(max, maxByWindow));
+
+        input.Height = Dim.Absolute(height);
+        input.Y = Pos.AnchorEnd(height + Cst.TuiLimits.StatusBarHeight + approvalHeight);
         approval.Y = Pos.Top(input) - ApprovalView.PanelHeight;
         root.SetNeedsLayout();
     }

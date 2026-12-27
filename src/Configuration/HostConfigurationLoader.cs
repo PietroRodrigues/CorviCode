@@ -23,10 +23,8 @@ public static class HostConfigurationLoader
                     ?? new ToolSettings();
         var sessions = configuration.GetSection(Constants.Configuration.SessionsSection).Get<SessionSettings>()
                        ?? new SessionSettings();
-        var service = configuration.GetSection(Constants.Configuration.ServiceSection).Get<ServiceSettings>()
-                      ?? new ServiceSettings();
 
-        ApplyEnvironment(ollama, agent, tools, sessions, service);
+        ApplyEnvironment(ollama, agent, tools, sessions);
 
         // O orçamento local nunca pode exceder o num_ctx efetivo enviado ao Ollama,
         // evitando truncamento silencioso de contexto.
@@ -34,7 +32,6 @@ public static class HostConfigurationLoader
 
         var workspace = Path.GetFullPath(
             Environment.GetEnvironmentVariable(Constants.Env.PiWorkspace) ?? Directory.GetCurrentDirectory());
-        service.ResolveEndpointPath(workspace);
         var sandbox = new WorkspaceSandboxPolicy(workspace, tools.AllowedFolders, tools.AllowShell);
 
         var initialSession = SessionSnapshot.Create(
@@ -50,7 +47,6 @@ public static class HostConfigurationLoader
             agent,
             tools,
             sessions,
-            service,
             workspace,
             sandbox,
             new AgentSettings(
@@ -66,8 +62,7 @@ public static class HostConfigurationLoader
         OllamaSettings ollama,
         AgentRuntimeSettings agent,
         ToolSettings tools,
-        SessionSettings sessions,
-        ServiceSettings service)
+        SessionSettings sessions)
     {
         ollama.BaseUrl = Environment.GetEnvironmentVariable(Constants.Env.OllamaBaseUrl) ?? ollama.BaseUrl;
         ollama.Model = Environment.GetEnvironmentVariable(Constants.Env.PiModel) ?? ollama.Model;
@@ -97,17 +92,6 @@ public static class HostConfigurationLoader
 
         sessions.Directory =
             Environment.GetEnvironmentVariable(Constants.Env.PiSessionDir) ?? sessions.Directory;
-
-        service.EndpointFile =
-            Environment.GetEnvironmentVariable(Constants.Env.PiHostEndpoint) ?? service.EndpointFile;
-
-        if (int.TryParse(
-                Environment.GetEnvironmentVariable(Constants.Env.PiHostPort),
-                out var hostPort) &&
-            hostPort is >= 0 and <= 65535)
-        {
-            service.Port = hostPort;
-        }
 
         tools.AllowShell = ParseBool(
             Environment.GetEnvironmentVariable(Constants.Env.PiAllowShell),

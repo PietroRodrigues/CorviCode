@@ -1,7 +1,6 @@
 // Sink de eventos da TUI: recebe as publicações do orquestrador (IEventSink)
 // e as converte em ações do SessionStore, com marshalling opcional para a
-// thread de UI. Substitui o NdjsonEventSink/ClientEventSink do host: tudo é
-// in-process, sem NDJSON nem socket.
+// thread de UI. Sink único do processo: tudo é in-process, sem NDJSON nem socket.
 // Origem: mapeamento de EventTypes/payloads de Contracts.Protocol.
 // Finalidade: ponte unidirecional Core -> estado da UI; falhas nunca sobem.
 using Contracts.Models;
@@ -102,7 +101,7 @@ public sealed class TuiEventSink : IEventSink
                 break;
 
             // ModelSwitched/SessionList/ModelList são cobertos pelo snapshot
-            // seguinte ou pelas chamadas diretas do LlmTurnBridge.
+            // seguinte ou pelas chamadas diretas do AgentTurnService.
         }
     }
 

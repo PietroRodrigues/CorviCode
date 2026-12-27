@@ -1,13 +1,10 @@
 // Registros do Composition Root agrupados por responsabilidade.
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Contracts.Constants;
 using Core.Abstractions;
 using Core.Engine;
 using Core.Policies;
-using Harness.Bridge;
 using Harness.Configuration;
-using Harness.Server;
 using Infrastructure.Llm;
 using Infrastructure.Persistence;
 using Infrastructure.Tools;
@@ -76,34 +73,6 @@ public static class HostServiceCollectionExtensions
         return services;
     }
 
-    // O transporte é o único ponto que muda entre os modos stdio e serviço local.
-    public static IServiceCollection AddHostBridge(
-        this IServiceCollection services,
-        CliMode mode,
-        ServiceSettings service)
-    {
-        services.AddSingleton<SessionOrchestratorRegistry>();
-        services.AddSingleton<CommandRouter>();
-
-        if (mode == CliMode.Serve)
-        {
-            services.AddSingleton<ClientEventSink>();
-            services.AddSingleton<IEventSink>(provider => provider.GetRequiredService<ClientEventSink>());
-            services.AddSingleton<ClientSession>();
-            services.AddSingleton(provider => new LocalHostServer(
-                service,
-                (connection, cancellationToken) =>
-                    provider.GetRequiredService<ClientSession>().RunAsync(connection, cancellationToken),
-                provider.GetRequiredService<ILogger<LocalHostServer>>()));
-            return services;
-        }
-
-        services.AddSingleton(new NdjsonReader(Console.In));
-        services.AddSingleton(new NdjsonWriter(Console.Out));
-        services.AddSingleton<IEventSink, NdjsonEventSink>();
-        services.AddSingleton<CommandDispatcher>();
-        return services;
-    }
 }
 
 

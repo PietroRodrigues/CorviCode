@@ -7,9 +7,8 @@
     <Project Path="src/Tui.TerminalGui/Tui.TerminalGui.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Bridge.Tests/Bridge.Tests.csproj" />
+    <Project Path="tests/Host.Tests/Host.Tests.csproj" />
     <Project Path="tests/Core.Tests/Core.Tests.csproj" />
     <Project Path="tests/Infrastructure.Tests/Infrastructure.Tests.csproj" />
-    <Project Path="tests/Tui.Tests/Tui.Tests.csproj" />
   </Folder>
 </Solution>

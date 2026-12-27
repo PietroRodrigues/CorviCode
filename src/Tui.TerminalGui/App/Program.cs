@@ -2,10 +2,11 @@
 // Origem: migração da TUI OpenTUI (src/Tui) para .NET puro, sem segundo processo.
 // Finalidade: compor o host in-process (Core + Ollama + ferramentas) com as
 // mesmas extensões de DI do PiRuntime e iniciar o loop de renderização da v2.
-// Observação: sem AddHostBridge — não há NDJSON/socket; o TuiEventSink entrega
-// os eventos do orquestrador direto ao estado da UI.
+// Observação: não há transporte externo; o TuiEventSink entrega os eventos do
+// orquestrador direto ao estado da UI.
 using CorviCode.Tui.App;
 using CorviCode.Tui.Services;
+// AgentTurnService: adaptador UI->Core (turnos, sessões, modelos, decisões de ferramenta).
 using Core.Abstractions;
 using Core.Engine;
 using Harness.Configuration;
@@ -36,10 +37,9 @@ builder.Services
     .AddOllamaIntegration(configuration)
     .AddAgentTools(configuration);
 
-// Registro manual do que AddHostBridge traria (NDJSON/socket): apenas o
-// registry de sessões e a ponte in-process da UI.
+// Registry de sessões e ponte in-process da UI (o Core roda no mesmo processo).
 builder.Services.AddSingleton<SessionOrchestratorRegistry>();
-builder.Services.AddSingleton<LlmTurnBridge>();
+builder.Services.AddSingleton<AgentTurnService>();
 
 using var host = builder.Build();
 
@@ -72,7 +72,7 @@ _ = Task.Run(async () =>
 // Ctrl+C é tratado pela própria TUI: cancela o turno em andamento, nunca o
 // processo. O encerramento sai pelo menu (/sair) ou quando a UI é parada.
 var application = new TerminalGuiApplication(
-    host.Services.GetRequiredService<LlmTurnBridge>(),
+    host.Services.GetRequiredService<AgentTurnService>(),
     sink,
     configuration);
 

@@ -18,12 +18,9 @@ public static partial class Constants
         public const int MinimumSeconds = 1;
         public const int ProbeSeconds = 2;
         public const int TagsSeconds = 3;
-        public const int ServiceStartupSeconds = 15;
-        public const int ServiceStopSeconds = 5;
         public const int PollMilliseconds = 250;
         public const int KillWaitMilliseconds = 2000;
         public const int GitWaitMilliseconds = 1000;
-        public const int DispatcherShutdownSeconds = 5;
     }
 
     /// <summary>Limites, tamanhos aproximados e números mágicos.</summary>
@@ -50,7 +47,6 @@ public static partial class Constants
         public const int MinSearchTermLength = 2;
         public const int MaxSearchFileBytes = 1_000_000;
         public const int NdjsonChunkSize = 4096;
-        public const int MaxNdjsonLineLength = 1_048_576;
         // Filtro barato antes de medir UTF-8: um char UTF-16 pode virar até 3 bytes.
         public const int MaxUtf8BytesPerChar = 3;
         public const int DefaultListDepth = 1;

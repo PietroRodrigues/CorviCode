@@ -1,5 +1,5 @@
-// Composition Root do Harness. Um único PiRuntime atende supervisão da TUI,
-// serviço local (--serve) e ponte stdio (--bridge stdio).
+// Composition Root do Harness. Um único PiRuntime atende supervisão da TUI
+// (padrão) e migrações (--migrate).
 using Harness.Configuration;
 using Harness.Process;
 

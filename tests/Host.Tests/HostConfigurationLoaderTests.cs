@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Harness.Configuration;
 using Xunit;
 
-namespace Pi.Bridge.Tests;
+namespace Host.Tests;
 
 public class HostConfigurationLoaderTests
 {

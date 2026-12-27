@@ -1,8 +1,6 @@
-// Barra de abas da TUI: um rótulo por sessão, ativa destacada.
-// Origem: TabBar.tsx da TUI OpenTUI.
-// Finalidade: renderizar as abas; a lógica de abas vive em State/SessionTabs.
 using CorviCode.Tui.App;
 using CorviCode.Tui.State;
+using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
 using Cst = Contracts.Constants.Constants;
@@ -12,6 +10,10 @@ namespace CorviCode.Tui.Views;
 public sealed class TabBarView : View
 {
     private SessionTabsState _tabs = SessionTabsState.Empty;
+
+    public event EventHandler<int>? TabClicked;
+    public event EventHandler<int>? TabCloseClicked;
+    public event EventHandler? NewTabClicked;
 
     public TabBarView()
     {
@@ -30,19 +32,17 @@ public sealed class TabBarView : View
         RemoveAll();
 
         var column = 0;
-        var index = 0;
-        foreach (var sessionId in _tabs.Tabs)
+        for (var index = 0; index < _tabs.Tabs.Count; index++)
         {
-            // Título quase completo: só corta no teto largo da barra, nunca
-            // no truncamento curto de 8 caracteres do rótulo curto.
+            var sessionId = _tabs.Tabs[index];
             var label = SessionTabs.ShortSessionId(
                 _tabs.LabelOf(sessionId) ?? sessionId,
                 Cst.TuiLimits.TabTitleChars);
-            var text = $" {index + 1}·{label} ";
+            var closeSuffix = $" {Cst.TuiText.TabClose} ";
+            var text = $" {index + 1}·{label}{closeSuffix}";
 
-            // Largura dinâmica: cada aba ocupa exatamente o seu texto (com o
-            // TabWidth como piso), evitando truncar cedo e desperdiçar linha.
             var width = Math.Max(Cst.TuiLimits.TabWidth, text.Length);
+            var tabIndex = index;
             var tab = new Label
             {
                 Text = text,
@@ -61,9 +61,71 @@ public sealed class TabBarView : View
                 Theme.Apply(tab);
             }
 
+            tab.MouseEvent += (_, mouse) =>
+            {
+                if (TryHandleTabClick(tabIndex, text, closeSuffix, mouse.Position?.X ?? -1, mouse.Flags))
+                {
+                    mouse.Handled = true;
+                }
+            };
+
             Add(tab);
             column += width;
-            index++;
         }
+
+        AddNewTabButton(column);
+    }
+
+    private void AddNewTabButton(int column)
+    {
+        var text = $" {Cst.TuiText.TabNew} ";
+        var button = new Label
+        {
+            Text = text,
+            X = Pos.Absolute(column),
+            Y = Pos.Absolute(0),
+            Width = Dim.Absolute(Math.Max(Cst.TuiLimits.TabNewButtonWidth, text.Length)),
+            Height = Dim.Absolute(1)
+        };
+        Theme.Apply(button);
+        button.MouseEvent += (_, mouse) =>
+        {
+            if (TryHandleNewTabClick(mouse.Flags))
+            {
+                mouse.Handled = true;
+            }
+        };
+        Add(button);
+    }
+
+    internal bool TryHandleNewTabClick(MouseFlags flags)
+    {
+        if (flags != MouseFlags.LeftButtonClicked)
+        {
+            return false;
+        }
+
+        NewTabClicked?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    internal bool TryHandleTabClick(int tabIndex, string text, string closeSuffix, int x, MouseFlags flags)
+    {
+        if (flags != MouseFlags.LeftButtonClicked)
+        {
+            return false;
+        }
+
+        var closeStart = Math.Max(0, text.Length - closeSuffix.Length);
+        if (x >= closeStart)
+        {
+            TabCloseClicked?.Invoke(this, tabIndex);
+        }
+        else
+        {
+            TabClicked?.Invoke(this, tabIndex);
+        }
+
+        return true;
     }
 }

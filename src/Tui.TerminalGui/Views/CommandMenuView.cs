@@ -3,6 +3,7 @@
 // Finalidade: overlay genérico (menu "/", seletor de sessões/modelos e painéis
 // de informação); toda a navegação/ações vivem no App e no estado puro.
 using CorviCode.Tui.App;
+using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
 using Cst = Contracts.Constants.Constants;
@@ -18,6 +19,7 @@ public sealed class CommandMenuView : View
         Theme.Apply(this);
         Visible = false;
         CanFocus = false;
+        BorderStyle = LineStyle.Single;
     }
 
     /// <summary>Renderiza cabeçalho, busca, janela deslizante de itens e rodapé.</summary>
@@ -68,7 +70,7 @@ public sealed class CommandMenuView : View
             Text = headerText,
             X = Pos.Absolute(1),
             Y = Pos.Absolute(0),
-            Width = Dim.Fill(),
+            Width = Dim.Fill(1),
             Height = Dim.Absolute(1)
         };
         Theme.ApplyAccent(header);
@@ -80,7 +82,7 @@ public sealed class CommandMenuView : View
             Text = $" {Cst.TuiText.SearchLabel}{query}",
             X = Pos.Absolute(1),
             Y = Pos.Absolute(1),
-            Width = Dim.Fill(),
+            Width = Dim.Fill(1),
             Height = Dim.Absolute(1)
         };
         Theme.Apply(searchLabel);
@@ -130,7 +132,7 @@ public sealed class CommandMenuView : View
             Text = $" {footer}",
             X = Pos.Absolute(1),
             Y = Pos.Absolute(row),
-            Width = Dim.Fill(),
+            Width = Dim.Fill(1),
             Height = Dim.Absolute(1)
         };
         Theme.Apply(footerLabel);

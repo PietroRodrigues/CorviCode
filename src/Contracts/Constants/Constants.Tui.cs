@@ -54,19 +54,23 @@ public static partial class Constants
         public const string Slash = "/";
         public const string NewLine = "\n";
 
-        /// <summary>Barra de destaque à esquerda do campo de prompt (GLYPHS.inputBar da TUI TS).</summary>
-        public const string InputPrompt = "▎";
-        public const string UserBar = "▎";
-        public const string ThinBar = "▏";
+        /// <summary>Barra de destaque à esquerda do campo de prompt (fallback ASCII para cmd/Windows Terminal).</summary>
+        public const string InputPrompt = ">";
+        public const string InputPlaceholder = "Digite sua mensagem...";
+        public const string InputHintTemplate = "{0} · {1} · {2}";
+        public const string UserBar = ">";
+        public const string ThinBar = "|";
         public const string ToolMarkerOk = "+";
         public const string ToolMarkerError = "x";
         public const string ToolMarkerNeutral = "*";
-        public const string SelectedMarker = "▶";
-        public const string ActiveMarker = "●";
+        public const string SelectedMarker = ">";
+        public const string ActiveMarker = "*";
+        public const string TabClose = "x";
+        public const string TabNew = "+";
         public const string ChatEmptyTitle = "Pi";
         public const string ChatEmptySubtitle =
             "Assistente local · Ollama · digite abaixo para começar";
-        public const string JumpLatest = "Jump to latest ↓";
+        public const string JumpLatest = "Ir para o fim";
         public const string ThinkingPrefix = "pensando";
         public const string ErrorTemplate = "erro: {0} · {1}";
         public const string NoTurnRunning = "Use /sair para encerrar";
@@ -74,6 +78,8 @@ public static partial class Constants
         public const string CopiedTemplate = "ID da sessão copiado: {0}";
         public const string CopiedSelection = "Seleção copiada";
         public const string CopyFailed = "Não foi possível copiar";
+        public const string PasteFailed = "Não foi possível colar do clipboard.";
+        public const string ClipboardUnavailable = "Clipboard indisponível neste terminal.";
         public const string MetricsUnit = "tok/s";
         public const string MillisecondsUnit = "ms";
         public const string SecondsUnit = "s";
@@ -89,7 +95,10 @@ public static partial class Constants
         public const string ModelLoading = "Consultando /api/tags no Ollama...";
         public const string ModelPickerFooter =
             "/model <nome|indice> · ↑↓ escolher · Enter trocar · Esc fechar";
+        public const string StatusContextTemplate = "{0} · Contexto: {1}%";
+        public const string StatusShortcuts = "Ctrl+C copiar/cancelar · Ctrl+V colar · Ctrl+T/W abas · Ctrl+O abrir · Ctrl+Y ID · Ctrl+L limpar · /sair encerrar";
         public const string NoSavedSessions = "Nenhuma sessão salva corresponde ao filtro.";
+        public const string SessionLoadFailed = "Nao foi possivel carregar o historico da sessao.";
         public const string SessionPickerTitle = "Abrir sessão";
         public const string ModelPickerTitle = "Modelos instalados no Ollama";
         public const string ModelPickerEmpty =
@@ -124,7 +133,7 @@ public static partial class Constants
         public const string AgentStepsTemplate = "Limite de iterações por turno: {0}";
         public const string HudDensityInfo = "Densidade compacta (fixa).";
         public const string KeymapInfo =
-            "Ctrl+C copiar/cancelar · Ctrl+P foco · Ctrl+T/W abas · Ctrl+PgUp/PgDn trocar aba · " +
+            "Ctrl+C copiar/cancelar · Ctrl+V colar · Ctrl+P foco · Ctrl+T/W abas · Ctrl+PgUp/PgDn trocar aba · " +
             "Ctrl+O abrir · Ctrl+Y ID · Ctrl+L limpar · /model trocar modelo · /sair encerrar";
         public const string BackendInfoTemplate = "Host .NET no mesmo processo · workspace: {0}";
         public const string LogsInfoTemplate = "Arquivo de log: {0}";
@@ -201,7 +210,14 @@ public static partial class Constants
     {
         public const int ContextWindowTokens = 32768;
         public const int TabWidth = 18;
+        public const int TabNewButtonWidth = 5;
         public const int SessionTabLabelChars = 8;
+        public const int ChatHorizontalPadding = 1;
+        public const int ChatTurnSpacing = 1;
+        public const int InputPanelMinHeight = 4;
+        public const int InputPanelMaxHeight = 8;
+        public const int InputInnerPaddingLeft = 1;
+        public const int StatusBarHeight = 2;
 
         /// <summary>Teto do título exibido na aba (evita estouro da barra com títulos longos).</summary>
         public const int TabTitleChars = 32;
@@ -214,3 +230,9 @@ public static partial class Constants
         public const int ThinkingIntervalMilliseconds = 350;
     }
 }
+
+
+
+
+
+

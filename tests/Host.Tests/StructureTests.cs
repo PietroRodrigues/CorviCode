@@ -1,7 +1,7 @@
 // Guardrails da arquitetura alvo: árvore, fronteiras e contrato v1.
 using Xunit;
 
-namespace Bridge.Tests;
+namespace Host.Tests;
 
 public class StructureTests
 {
@@ -16,16 +16,9 @@ public class StructureTests
             ".env.example",
             "src/CorviCode.csproj",
             "src/Program.cs",
-            "src/Bridge/CommandDispatcher.cs",
-            "src/Configuration/ServiceSettings.cs",
-            "src/Server/ClientConnection.cs",
-            "src/Server/ClientEventSink.cs",
-            "src/Server/HostEndpoint.cs",
-            "src/Server/LocalHostServer.cs",
             "src/Process/ProcessJob.cs",
             "src/Process/PiRuntime.cs",
-            "src/Process/ShutdownSequence.cs",
-            "src/Contracts/Protocol/Envelope.cs",
+            "src/Process/TuiProcessSupervisor.cs",
             "src/Contracts/Models/SessionMetadata.cs",
             "src/Core/Engine/AgentOrchestrator.cs",
             "src/Infrastructure/Llm/OllamaProvider.cs",
@@ -36,14 +29,13 @@ public class StructureTests
             "src/Tui.TerminalGui/App/Program.cs",
             "src/Tui.TerminalGui/App/TerminalGuiApplication.cs",
             "src/Tui.TerminalGui/App/TerminalGuiLayout.cs",
-            "src/Tui.TerminalGui/Services/LlmTurnBridge.cs",
+            "src/Tui.TerminalGui/Services/AgentTurnService.cs",
             "src/Tui.TerminalGui/Services/TuiEventSink.cs",
             "src/Tui.TerminalGui/State/SessionReducer.cs",
             "src/Tui.TerminalGui/Views/InputView.cs",
-            "tests/Tui.Tests/Tui.Tests.csproj",
             "tests/Core.Tests/Core.Tests.csproj",
             "tests/Infrastructure.Tests/Infrastructure.Tests.csproj",
-            "tests/Bridge.Tests/Bridge.Tests.csproj"
+            "tests/Host.Tests/Host.Tests.csproj"
         ];
 
         Assert.All(paths, path => Assert.True(File.Exists(Path.Combine(root, path)), $"Arquivo ausente: {path}"));

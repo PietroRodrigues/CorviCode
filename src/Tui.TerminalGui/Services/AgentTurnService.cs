@@ -1,6 +1,6 @@
-// Ponte fina entre a UI e o Core: turnos, ferramentas, sessões e modelos passam pelo
+// Serviço fino entre a UI e o Core: turnos, ferramentas, sessões e modelos passam pelo
 // mesmo SessionOrchestratorRegistry/ToolExecutionCoordinator do host.
-// Origem: roteamento do CommandRouter (src/Bridge/CommandDispatcher.cs), sem NDJSON.
+// Origem: adaptador in-process UI->Core (substituiu o roteador NDJSON antigo, removido).
 // Finalidade: API síncrona-assíncrona para a TUI; eventos chegam pelo TuiEventSink.
 using Contracts.Models;
 using Contracts.Protocol;
@@ -11,7 +11,7 @@ using Cst = Contracts.Constants.Constants;
 
 namespace CorviCode.Tui.Services;
 
-public sealed class LlmTurnBridge(
+public sealed class AgentTurnService(
     SessionOrchestratorRegistry agents,
     ToolExecutionCoordinator tools,
     ISessionRepository sessions,

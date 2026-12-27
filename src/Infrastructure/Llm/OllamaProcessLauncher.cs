@@ -63,13 +63,11 @@ public sealed class OllamaProcessLauncher(ILogger<OllamaProcessLauncher> logger)
                     Arguments = Constants.Commands.OllamaServe,
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                    // Nunca herda o stdout: ele pertence ao NDJSON lido pela TUI.
+                    // Nunca herda o stdout: ele pertence à interface (TUI).
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
-                    // O supervisor abre um pipe de stdin e o mantém lendo para
-                    // detectar EOF (PI_SERVICE_STDIN_SHUTDOWN). Se o Ollama herdar
-                    // esse mesmo handle, ele trava antes de abrir a porta 11434.
-                    // Um pipe próprio isola o filho do stdin do serviço.
+                    // Um pipe próprio de stdin isola o filho do console/host:
+                    // sem ele o Ollama pode travar antes de abrir a porta 11434.
                     RedirectStandardInput = true
                 };
 

@@ -13,7 +13,6 @@ public sealed record HostConfiguration(
     AgentRuntimeSettings Agent,
     ToolSettings Tools,
     SessionSettings Sessions,
-    ServiceSettings Service,
     string Workspace,
     WorkspaceSandboxPolicy Sandbox,
     AgentSettings AgentCore,

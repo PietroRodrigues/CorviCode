@@ -8,7 +8,7 @@ O CorviCode é um *harness* — ambiente de execução controlado — para um as
 
 - a **TUI** (`src/Tui.TerminalGui`, Terminal.Gui v2 / .NET) cuida do terminal, da digitação e da renderização;
 - o **Core** (agente, ferramentas e persistência) roda **no mesmo processo** da interface;
-- o launcher `CorviCode` só supervisiona o processo da TUI; o protocolo NDJSON v1 continua existindo em `Contracts` para o modo `--serve` e para clientes externos.
+- o launcher `CorviCode` só supervisiona o processo da TUI; não há mais protocolo NDJSON nem serviço local — a comunicação interface↔núcleo é in-process.
 
 Hoje o único provider implementado é o **Ollama local**. A arquitetura foi preparada para receber outros providers, inclusive remotos com chave de API, mas isso ainda é evolução planejada — não é comportamento atual. Não há telemetria externa: diagnósticos e eventos ficam em arquivos locais em `artifacts/debug/`.
 
@@ -50,31 +50,31 @@ Tui.TerminalGui ──> CorviCode ──> Infrastructure ──> Core ──> Co
 | Camada | Responsabilidade |
 |---|---|
 | `Tui.TerminalGui` | Interface de terminal (Terminal.Gui v2): views, estado puro, layout e ponte in-process com o Core. |
-| `CorviCode` | Composition root, configuração, logging, serviço local opcional e supervisão do processo da TUI. |
+| `CorviCode` | Composition root, configuração, logging e supervisão do processo da TUI. |
 | `Infrastructure` | Ollama, ferramentas e persistência de sessões (transcript JSONL + metadados). |
 | `Core` | Orçamento de contexto, orquestrador e políticas. Não conhece HTTP, disco, host ou terminal. |
-| `Contracts` | Envelope, comandos, eventos, snapshot, metadados e constantes compartilhadas. É o único vocabulário comum. |
+| `Contracts` | Tipos de eventos, snapshot, metadados e constantes compartilhadas. É o único vocabulário comum. |
 
-A fronteira entre interface e núcleo é a ponte in-process (`LlmTurnBridge` + `TuiEventSink`): comandos entram como chamadas de serviço e eventos chegam por `IEventSink`, sem serialização.
+A fronteira entre interface e núcleo é o adaptador in-process (`AgentTurnService` + `TuiEventSink`): comandos entram como chamadas de serviço e eventos chegam por `IEventSink`, sem serialização.
 
-### O que ficou do fluxo antigo (compatibilidade)
+### O que ficou do fluxo antigo (limpeza)
 
-A TUI em Bun/OpenTUI e a coordenação de dois processos foram removidas. O que permanece no repositório é apenas o necessário para os modos alternativos e para o empacotamento:
+A TUI em Bun/OpenTUI, a coordenação de dois processos e todo o transporte NDJSON foram removidos. O que permanece é apenas o necessário para o fluxo in-process e para o empacotamento:
 
 | Componente | Situação | Motivo |
 |---|---|---|
-| `src/Bridge/` (`CommandDispatcher`, `NdjsonReader/Writer`) | Mantido | Serve aos modos `--bridge stdio` e `--serve`; coberto por `tests/Bridge.Tests`. |
-| `src/Server/` (`LocalHostServer`, `ClientConnection`, `ClientEventSink`, `HostEndpoint`) | Mantido | Serviço local em loopback para depuração/clientes externos; a TUI não o usa. |
+| `src/Bridge/` (`CommandDispatcher`, `CommandRouter`, `NdjsonReader/Writer`) | Removido | O transporte NDJSON/stdio não tem mais consumidor; a TUI fala com o Core in-process. |
+| `src/Server/` (`LocalHostServer`, `ClientConnection`, `ClientEventSink`, `HostEndpoint`) | Removido | O serviço local em loopback e o modo `--serve` foram eliminados; não há clientes externos. |
 | `Process/TuiProcessSupervisor` | Mantido (reescrito) | É o launcher do modo Supervise: localiza e inicia o executável da TUI .NET (sem Bun, sem endpoint). |
-| `Process/ProcessJob`, `ShutdownSequence` | Mantidos | Job Object e encerramento gracioso continuam válidos para qualquer processo filho. |
-| `--serve` / `--bridge stdio` | Mantidos | Modos de compatibilidade/teste; não fazem parte do fluxo in-process. |
+| `Process/ProcessJob` | Mantido | Job Object continua válido para encerrar a árvore do processo da TUI. |
+| `--serve` / `--bridge stdio` | Removidos | Modos de compatibilidade extintos; o launcher só supervisiona a TUI (e `--migrate`). |
 | `corvi-service.cmd` / `corvi-attach.cmd` | Removidos | Eram artefatos da coordenação de dois processos; o empacotamento só gera `corvi.cmd`. |
 
 ### Decisões técnicas e trade-offs
 
 - **C#/.NET no Core:** concentra orquestração, ferramentas, persistência e integração local em um runtime tipado e testável.
 - **Terminal.Gui v2 na TUI:** mantém a interface no mesmo processo e na mesma linguagem do núcleo; o estado é puro (`State/`) e testável sem driver de terminal.
-- **NDJSON v1 como contrato opcional:** continua disponível para o modo `--serve` e clientes externos; a TUI não o usa. O custo de mantê-lo é apenas de manutenção do contrato.
+- **Sem protocolo externo:** o transporte NDJSON v1 (Bridge/Server, `--serve`, `--bridge stdio`) foi removido; tudo é uma linguagem (C#) e um processo. Contratos de eventos permanecem em `Contracts` como vocabulário interno Core↔TUI.
 - **Ollama local como provider atual:** permite executar modelos no próprio computador e manter as interações locais. Outros providers são uma possibilidade arquitetural, não uma funcionalidade implementada.
 - **Workspace sandbox e aprovação:** restringem o escopo das ferramentas e exigem confirmação para operações sensíveis. A segurança depende também da configuração do workspace e das permissões concedidas pelo usuário.
 
@@ -84,8 +84,7 @@ A TUI em Bun/OpenTUI e a coordenação de dois processos foram removidas. O que 
 |---|---|---|
 | **TUI** (padrão) | `dotnet run --project src/Tui.TerminalGui` | Abre a interface com o Core no mesmo processo. |
 | **Supervise** | `dotnet run --project src/CorviCode.csproj` | Launcher: localiza e inicia o executável da TUI. |
-| **Serviço** | `dotnet run --project src/CorviCode.csproj -- --serve` | Sobe apenas o serviço local em loopback. |
-| **Stdio** | `dotnet run --project src/CorviCode.csproj -- --bridge stdio` | Backend NDJSON sobre stdin/stdout (fallback/testes). |
+| **Migração** | `dotnet run --project src/CorviCode.csproj -- --migrate` | Executa migrações SQLite e encerra. |
 
 ### Ciclo de vida
 
@@ -100,7 +99,7 @@ O desenvolvimento é incremental e orientado por requisitos e critérios de acei
 
 - cada entrega é pequena, implementada com testes e validada antes de ser integrada;
 - números, textos e nomes compartilhados ficam em `Contracts/Constants`, para evitar valores duplicados;
-- **guardrails** impedem deriva da arquitetura: `tests/Bridge.Tests/StructureTests.cs` (árvore e fronteiras) e `tests/Core.Tests/ConstantsTests.cs` (literais fora de `Constants`);
+- **guardrails** impedem deriva da arquitetura: `tests/Host.Tests/StructureTests.cs` (árvore e fronteiras) e `tests/Core.Tests/ConstantsTests.cs` (literais fora de `Constants`);
 - a CI reproduz a validação local: build .NET, testes .NET, smoke test do serviço e empacotamento.
 
 Fluxo recomendado para quem entra no projeto: escolher um item do backlog local → entender a camada afetada → implementar com teste → rodar os comandos de [Verificação](#verificação) → atualizar o status do item → commit.
@@ -112,24 +111,21 @@ CorviCode/
 ├── .github/workflows/ci.yml     build, testes e guardrails
 ├── .vscode/                     configurações de debug e tasks
 ├── src/
-│   ├── Contracts/            envelope, comandos, eventos, snapshot, metadados e constantes
+│   ├── Contracts/            eventos, snapshot, metadados e constantes
 │   ├── Core/                 abstrações, orquestrador, budget e políticas
 │   ├── Infrastructure/       Ollama, ferramentas e persistência (transcript + metadados)
 │   ├── Tui.TerminalGui/      TUI em Terminal.Gui v2 (App/State/Views/Services)
 │   ├── CorviCode.csproj            projeto do launcher/host
 │   ├── Program.cs               composition root (delega ao PiRuntime)
 │   ├── appsettings.json         configuração padrão do host
-│   ├── Bridge/                  leitura/escrita NDJSON e despacho de comandos
 │   ├── Configuration/           carga de configuração e .env
 │   ├── DependencyInjection/     registro de serviços
 │   ├── Logging/                 logger de arquivo do host
-│   ├── Process/                 supervisor, Job Object, PiRuntime e ShutdownSequence
-│   └── Server/                  serviço local NDJSON em loopback
+│   └── Process/                 supervisor, Job Object e PiRuntime
 ├── tests/
 │   ├── Core.Tests/
 │   ├── Infrastructure.Tests/
-│   ├── Bridge.Tests/
-│   └── Tui.Tests/
+│   └── Host.Tests/
 ├── Directory.Build.props        TFM, nullable e artifacts centralizados
 ├── Directory.Packages.props     versões centralizadas de pacotes
 ├── global.json                  versão fixa do .NET
@@ -138,7 +134,7 @@ CorviCode/
 └── README.md
 ```
 
-`.corvicode/` (snapshots/transcripts), `artifacts/` (binários e logs), `BACKLOG.md` na raiz e os rascunhos em `docs/` (`ARCHITECTURE_PLAN.md`, `protocol-v1.md`, `BACKLOG.md`) são ignorados pelo Git. A fonte de verdade dos literais compartilhados é `src/Contracts/Constants`.
+`.corvicode/` (snapshots/transcripts), `artifacts/` (binários e logs), `BACKLOG.md` na raiz e os rascunhos em `docs/` (`ARCHITECTURE_PLAN.md`, `BacklogTUI.md`, `BACKLOG.md`) são ignorados pelo Git. A fonte de verdade dos literais compartilhados é `src/Contracts/Constants`.
 
 ## Versões publicadas e executável
 
@@ -218,8 +214,7 @@ dotnet run --project src/CorviCode.csproj
 ```
 
 - Sem flags, o `PiRuntime` apenas localiza e inicia o executável da TUI.
-- Com `--serve`, o `PiRuntime` sobe apenas o serviço local em loopback.
-- Com `--bridge stdio`, o `PiRuntime` vira o backend NDJSON sobre stdin/stdout (fallback).
+- Com `--migrate`, o `PiRuntime` executa as migrações SQLite e encerra.
 - O `stdout` é reservado à interface; logs e diagnósticos vão para arquivos.
 - O backend reaproveita um Ollama já aberto e só inicia `ollama serve` quando não há instância respondendo (`OLLAMA_AUTO_START=1`).
 - Eventos de um mesmo `correlationId` chegam em ordem; turnos diferentes podem intercalar, mas o agente executa um por vez.
@@ -256,7 +251,7 @@ O banco SQLite também é criado em `<diretório>/sessions.db`, com migrações 
 e validação de schema. Nesta fase de transição, JSONL/JSON continuam sendo a fonte
 canônica das sessões; o SQLite não substitui nem remove esses arquivos. Isso permite
 migrar índices e consultas gradualmente sem perder histórico legível ou alterar o
-contrato NDJSON.
+formato dos transcripts.
 
 ## Controles
 
@@ -284,7 +279,6 @@ Regras transversais:
 
 - `WorkspaceSandboxPolicy` bloqueia `..`, caminhos absolutos fora da raiz e comandos destrutivos;
 - ferramentas de escrita e shell emitem `tool_request`; sem resposta em 30 s, a decisão é negação;
-- linhas NDJSON acima de 1 MiB são rejeitadas com `invalid_message`;
 - comandos têm timeout próprio e a árvore de processos filha é encerrada quando necessário;
 - transcripts e metadados são gravados com arquivo temporário e substituição atômica.
 
@@ -320,7 +314,7 @@ pwsh scripts/package-release.ps1 -Version 0.3.1 -SkipInstaller -Zip
 
 A GitHub Actions executa a validação em Windows a cada push, pull request e execução manual. O workflow cobre:
 
-- restore, build e testes da solução .NET (incluindo `tests/Tui.Tests`);
+- restore, build e testes da solução .NET;
 - guardrails de arquitetura e de constantes;
 - smoke test do serviço local sem iniciar o Ollama;
 - geração e validação do pacote portátil.

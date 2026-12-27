@@ -1,4 +1,4 @@
-// Canal de saída dos eventos do agente. O Host implementa sobre o escritor NDJSON.
+// Canal de saída dos eventos do agente. A TUI implementa sobre o TuiEventSink (in-process).
 namespace Core.Abstractions;
 
 public interface IEventSink

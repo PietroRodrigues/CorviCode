@@ -108,28 +108,6 @@ public static partial class Constants
             "{0}ERRO: PI_WORKSPACE não existe ou não é uma pasta: {1}.";
         public const string TuiStartedTemplate = "{0}TUI iniciada (pid {1}); Ctrl+C encerra os processos.";
         public const string TuiStoppingTemplate = "{0}encerrando a árvore de processos...";
-        public const string InvalidJsonTemplate = "JSON inválido: {0}";
-        public const string UnknownCommandTemplate = "Comando desconhecido: {0}";
-        public const string InvalidPayloadTemplate = "Payload inválido: {0}";
-        public const string NdjsonLineTooLongTemplate = "Linha NDJSON acima do limite de {0} bytes.";
-        public const string ServiceAlreadyRunningTemplate =
-            "Já existe um serviço ativo em {0}:{1} (pid {2}).";
-        public const string ServiceStartedTemplate =
-            "{0}serviço local ouvindo em {1}:{2} (endpoint {3}).";
-        public const string ServiceHostNotLoopbackTemplate =
-            "O serviço local só pode ouvir em loopback: {0}";
-        public const string ServiceNotStarted = "O serviço local não foi iniciado.";
-        public const string ServiceStartupFailedTemplate =
-            "{0}ERRO: o serviço local não ficou pronto a tempo.";
-        public const string ServiceEndedBeforeReadyTemplate =
-            "{0}ERRO: o serviço local encerrou antes de ficar pronto (código {1}).";
-        public const string ShutdownStepFailedTemplate =
-            "{0}Falha ao {1} durante o encerramento: {2}";
-        public const string ShutdownStepDrain = "drenar turno";
-        public const string ShutdownStepSaveSession = "salvar sessão";
-        public const string ShutdownStepCloseConnections = "fechar conexões";
-        public const string ShutdownStepStopHost = "parar host";
-        public const string ShutdownStepProcessTree = "árvore de processos";
         public const string InvalidMetadataTemplate = "Metadata inválido: {0}";
         public const string LogLineTemplate = "{0} [{1}] {2}: {3}";
 
@@ -151,33 +129,6 @@ public static partial class Constants
             "Janela de contexto detectada para {Model}: {Limit} tokens";
         public const string LogOllamaStarted = "Ollama iniciado em segundo plano via {Executable}";
         public const string LogStartupStep = "Inicialização [{0}]: {1}";
-        public const string LogStartupSummary =
-            "Configuração resolvida: modo={Mode}; workspace={Workspace}; log={LogPath}; " +
-            "Ollama={BaseUrl} (autoStart={AutoStart}, stopOnExit={StopOnExit}, executável={Executable}); " +
-            "modelo={Model}; endpoint={Endpoint}";
-        public const string LogStartupEnvironment =
-            "Ambiente: OLLAMA_HOST={OllamaHost}; OLLAMA_MODELS={OllamaModels}; OLLAMA_BASE_URL={BaseUrlEnv}; " +
-            "OLLAMA_EXECUTABLE={ExecutableEnv}; PI_MODEL={ModelEnv}; PI_HOST_ENDPOINT={EndpointEnv}; " +
-            "PI_SERVICE_STDIN_SHUTDOWN={StdinShutdownEnv}; PI_DEBUG={DebugEnv}";
-        public const string LogStartupComplete = "Inicialização concluída em {Elapsed}ms";
-        public const string StartupStepHost = "host";
-        public const string StartupStepServer = "servidor";
-        public const string StartupStepOllama = "Ollama";
-        public const string StartupStepContext = "contexto";
-        public const string StartupStepShutdown = "encerramento";
-        public const string StartupHostBuilt = "container de serviços construído";
-        public const string StartupServerStarting = "iniciando servidor local";
-        public const string StartupServerStartedTemplate =
-            "servidor local ouvindo em {0}:{1} (endpoint {2})";
-        public const string StartupHostStarting = "iniciando host";
-        public const string StartupHostStarted = "host iniciado";
-        public const string StartupOllamaStarting = "aguardando o Ollama ficar pronto";
-        public const string StartupOllamaFinished = "Ollama finalizado em {0}ms";
-        public const string StartupContextDetecting = "consultando a janela de contexto do modelo {0}";
-        public const string StartupContextDetected = "janela de contexto detectada: {0} tokens";
-        public const string StartupContextUnknown = "desconhecida";
-        public const string StartupStdinMonitorEnabled =
-            "monitor de stdin habilitado (PI_SERVICE_STDIN_SHUTDOWN=1)";
         public const string SupervisorStep = "supervisor";
         public const string SupervisorRootResolved =
             "raiz={0}; workspace={1}; assembly={2}; projeto={3}";
@@ -188,9 +139,6 @@ public static partial class Constants
         public const string SupervisorProcessExited = "{0} encerrou: código={1}";
         public const string SupervisorStopping = "supervisor encerrando";
         public const string SupervisorError = "erro: {0}";
-        public const string StartupEnteringLoop = "entrando no loop principal";
-        public const string StartupShutdownStarting = "iniciando sequência de encerramento";
-        public const string StartupShutdownFinished = "sequência de encerramento concluída";
         public const string LogStartupSkipped = "Ollama não será iniciado: autoStart={AutoStart}, baseUrlLocal={IsLocal}";
         public const string LogOllamaLaunchAttempt = "Tentando iniciar Ollama: {0} (cwd={1})";
         public const string LogOllamaLaunched =
@@ -203,22 +151,7 @@ public static partial class Constants
         public const string LogOllamaTimeoutCleanup = "Ollama pid {Pid} não ficou pronto; encerrando o processo iniciado pelo Pi";
         public const string LogOllamaTimeoutCleanupFailure = "Não foi possível encerrar o Ollama pid {Pid} após o timeout";
         public const string LogOllamaStopping = "Encerrando o Ollama iniciado pelo Pi (pid {Pid})";
-        public const string LogServiceEndpointWaiting =
-            "Aguardando endpoint do serviço em {Endpoint} ({Elapsed}ms de {Timeout}ms)";
         public const string LogSearchReadFailure = "Não foi possível ler {File}";
-        public const string LogBridgeReadFailure = "Falha ao ler stdin da ponte";
-        public const string LogNdjsonLineTooLong = "Linha NDJSON acima do limite de bytes";
-        public const string LogDispatchFailure = "Falha ao despachar {Type}";
-        public const string LogSessionListFailure = "Falha ao listar sessões";
-        public const string LogDispatcherShutdownTimeout =
-            "Turnos pendentes não terminaram dentro do prazo de encerramento";
-        public const string LogServiceStarted = "Serviço local ouvindo em {Host}:{Port} (endpoint {Endpoint})";
-        public const string LogServiceStopped = "Serviço local encerrado";
-        public const string LogServiceStaleEndpoint = "Endpoint obsoleto removido: {Endpoint}";
-        public const string LogServiceClientConnected = "Cliente conectado ao serviço local";
-        public const string LogServiceClientDisconnected = "Cliente desconectado do serviço local";
-        public const string LogServiceClientFailure = "Falha ao atender cliente do serviço local";
-        public const string LogServiceEventFailure = "Falha ao enviar evento ao cliente do serviço local";
         public const string LogMigrationsRunning = "Executando migrações SQLite...";
         public const string LogMigrationsCompleted = "Migrações concluídas com sucesso.";
         public const string LogMigrationsFailed = "Falha ao executar migrações.";

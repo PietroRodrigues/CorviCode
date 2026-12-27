@@ -1,4 +1,4 @@
-// Logger mínimo em arquivo: mantém o stdout exclusivo para NDJSON.
+// Logger mínimo em arquivo: mantém o stdout exclusivo para a interface.
 using Microsoft.Extensions.Logging;
 using Contracts.Constants;
 

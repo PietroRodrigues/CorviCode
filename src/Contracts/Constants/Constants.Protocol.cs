@@ -14,7 +14,7 @@ public static partial class Constants
     }
 
     /// <summary>Chaves, valores e formatos do payload JSON.</summary>
-    // Origem: envelopes NDJSON e schemas de ferramentas
+    // Origem: schemas de ferramentas e payloads JSON (Ollama/sessões)
     // Finalidade: chaves e valores usados na serialização.
     public static class Json
     {
@@ -219,27 +219,21 @@ public static partial class Constants
         public const string Tool = "tool";
     }
 
-    /// <summary>Strings de protocolo ainda não centralizadas em Contracts.Protocol.</summary>
-    // Origem: ponte Host/TUI e parsing de argumentos
-    // Finalidade: separadores, flags e marcadores do protocolo.
+    /// <summary>Strings de protocolo/marcadores ainda não centralizadas em Contracts.Protocol.</summary>
+    // Origem: orquestrador de sessões e parsing de argumentos
+    // Finalidade: separadores, motivos de cancelamento e marcadores.
     public static class Protocol
     {
         public const string PipeSeparator = "|";
         public const string EditArrow = "=>";
         public const string ClearReason = "clear";
-        public const string ShutdownReason = "shutdown";
         public const string UserCancelReason = "user_cancel";
         public const string TrueValue = "1";
         public const string FalseValue = "0";
         public const string TrueWord = "true";
         public const string FalseWord = "false";
-        public const string BridgeFlag = "--bridge";
-        public const string BridgeFlagPrefix = "--bridge=";
-        public const string BridgeTransportStdio = "stdio";
-        public const string ServeFlag = "--serve";
         public const string HostLogPrefix = "[CorviCode] ";
         public const string UnknownBranch = "—";
-        public const string NotSetValue = "<não definido>";
         public const string AttemptsSeparator = "; ";
         public const char LineFeed = '\n';
         public const char CarriageReturn = '\r';

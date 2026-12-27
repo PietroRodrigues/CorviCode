@@ -8,12 +8,10 @@
 
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="Bridge/**/*.cs" />
     <Compile Include="Configuration/**/*.cs" />
     <Compile Include="DependencyInjection/**/*.cs" />
     <Compile Include="Logging/**/*.cs" />
     <Compile Include="Process/**/*.cs" />
-    <Compile Include="Server/**/*.cs" />
   </ItemGroup>
 
   <ItemGroup>

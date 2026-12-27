@@ -18,7 +18,7 @@ using Cst = Contracts.Constants.Constants;
 namespace CorviCode.Tui.App;
 
 public sealed class TerminalGuiApplication(
-    LlmTurnBridge bridge,
+    AgentTurnService turns,
     TuiEventSink sink,
     HostConfiguration configuration)
 {
@@ -63,9 +63,10 @@ public sealed class TerminalGuiApplication(
         sink.BySession = sessionId =>
             _stores.TryGetValue(sessionId, out var store) ? store : null;
 
-        // Snapshot inicial da aba rascunho antes do loop: com a UI ainda sem
-        // driver em execução, os eventos são aplicados direto no estado.
-        await InitializeActiveTabAsync();
+        // Carrega a sessão mais recente (se existir) ou inicia um rascunho.
+        // Snapshot inicial antes do loop: com a UI ainda sem driver em execução,
+        // os eventos são aplicados direto no estado.
+        await LoadInitialSessionAsync();
 
         ConsoleCancelEventHandler onCancel = (_, eventArgs) =>
         {
@@ -75,7 +76,7 @@ public sealed class TerminalGuiApplication(
             eventArgs.Cancel = true;
             try
             {
-                _ = bridge.CancelAsync(_tabs.ActiveId, CancellationToken.None);
+                _ = turns.CancelAsync(_tabs.ActiveId, CancellationToken.None);
             }
             catch
             {
@@ -115,7 +116,7 @@ public sealed class TerminalGuiApplication(
                 cts.Cancel();
             }
 
-            _ = bridge.CancelAsync(null, CancellationToken.None);
+            _ = turns.CancelAsync(null, CancellationToken.None);
             _app.Dispose();
             _app = null;
         }
@@ -164,10 +165,6 @@ public sealed class TerminalGuiApplication(
         TerminalGuiLayout.Apply(
             _root, _tabBar, _chat, _input, _status, _approval, _menuOverlay);
 
-        var sessionId = Guid.NewGuid().ToString("D");
-        _tabs = SessionTabs.CreateDraft(_tabs, sessionId, Cst.TuiText.NewSessionLabel);
-        StoreFor(sessionId);
-
         _input.FocusField();
     }
 
@@ -176,6 +173,19 @@ public sealed class TerminalGuiApplication(
         _input.Submitted += OnSubmitted;
         _input.ValueChanged += OnInputValueChanged;
         _input.KeyIntercept += HandleKey;
+        _input.DesiredHeightChanged += (_, height) =>
+        {
+            if (_root is not null)
+            {
+                TerminalGuiLayout.UpdateInputLayout(
+                    _root, _input, _status, _approval, height);
+            }
+        };
+        _tabBar.TabClicked += (_, index) => ActivateTabAt(index);
+        _tabBar.TabCloseClicked += (_, index) => CloseTabAt(index);
+        _tabBar.NewTabClicked += (_, _) => NewTab();
+        _approval.DecisionClicked += (_, approved) => DecideCurrent(approved);
+        _chat.JumpToLatestClicked += (_, _) => _chat.ScrollToBottom();
     }
 
     private void InvokeFromBackground(Action action)
@@ -245,6 +255,12 @@ public sealed class TerminalGuiApplication(
             return true;
         }
 
+        if (Matches(key, Key.V.WithCtrl))
+        {
+            PasteFromClipboard();
+            return true;
+        }
+
         if (Matches(key, Key.L.WithCtrl))
         {
             _ = ClearContextAsync();
@@ -260,6 +276,36 @@ public sealed class TerminalGuiApplication(
         if (CtrlOf(key) && key.KeyCode == KeyCode.PageUp)
         {
             CycleTab(-1);
+            return true;
+        }
+
+        if (Matches(key, Key.End.WithCtrl))
+        {
+            _chat.ScrollToBottom();
+            return true;
+        }
+
+        if (!CtrlOf(key) && !AltOf(key) && key.KeyCode == KeyCode.PageUp)
+        {
+            _chat.ScrollUp(10);
+            return true;
+        }
+
+        if (!CtrlOf(key) && !AltOf(key) && key.KeyCode == KeyCode.PageDown)
+        {
+            _chat.ScrollDown(10);
+            return true;
+        }
+
+        if (!CtrlOf(key) && !AltOf(key) && key == Key.Enter)
+        {
+            _input.SubmitCurrent();
+            return true;
+        }
+
+        if ((CtrlOf(key) || Matches(key, Key.Enter.WithShift)) && key.KeyCode == KeyCode.Enter)
+        {
+            _input.InsertNewLine();
             return true;
         }
 
@@ -563,7 +609,7 @@ public sealed class TerminalGuiApplication(
     {
         try
         {
-            await bridge.RunTurnAsync(sessionId, text, correlationId, cts.Token);
+            await turns.RunTurnAsync(sessionId, text, correlationId, cts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -588,9 +634,29 @@ public sealed class TerminalGuiApplication(
         }
     }
 
+    /// <summary>Ação do Ctrl+C (paridade 1:1 com <c>ctrlC.ts</c> do legado OpenTUI).</summary>
+    internal enum CtrlCAction
+    {
+        None,
+        Copy,
+        Cancel
+    }
+
     /// <summary>
-    /// Ctrl+C: copia a seleção do prompt, cancela o turno ativo ou lembra a
-    /// saída explícita. Nunca encerra a TUI (paridade com ctrlC.ts da TS).
+    /// Decisão pura do Ctrl+C (testável sem UI — paridade com
+    /// <c>ctrlCAction</c> do legado): seleção de tela (chat) tem prioridade
+    /// sobre a seleção do input; sem seleção, cancela se busy; senão, nada.
+    /// </summary>
+    internal static CtrlCAction EvaluateCtrlC(string? screenText, string? inputText, bool busy) =>
+        !string.IsNullOrWhiteSpace(screenText) || !string.IsNullOrWhiteSpace(inputText)
+            ? CtrlCAction.Copy
+            : busy ? CtrlCAction.Cancel : CtrlCAction.None;
+
+    /// <summary>
+    /// Ctrl+C: copia a seleção de tela (chat, clique + arrasto do mouse) ou
+    /// a do prompt; cancela o turno ativo ou avisa. Nunca encerra a TUI
+    /// (paridade com handleCtrlC/ctrlC.ts do legado: screen > input > cancel
+    /// > none, com debounce e clearSelection apenas após cópia com sucesso).
     /// </summary>
     private void HandleCtrlC()
     {
@@ -603,29 +669,42 @@ public sealed class TerminalGuiApplication(
         _lastCtrlCMs = now;
         var store = ActiveStore;
 
-        var selection = _input.SelectedText;
-        if (!string.IsNullOrWhiteSpace(selection))
+        // Leitura espelha o handleCtrlC do legado: renderer.getSelection()
+        // (aqui: seleção do ChatView) e inputRef.getSelectedText() (aqui:
+        // seleção do TextView do prompt).
+        var screenText = _chat.SelectedText;
+        var inputText = _input.SelectedText;
+
+        switch (EvaluateCtrlC(screenText, inputText, store.Busy))
         {
-            if (_app?.Clipboard?.TrySetClipboardData(selection) == true)
-            {
-                _input.ClearSelection();
-                store.Dispatch(new StatusAction(Cst.TuiText.CopiedSelection));
-            }
-            else
-            {
-                store.Dispatch(new StatusAction(Cst.TuiText.CopyFailed));
-            }
+            case CtrlCAction.Copy:
+                var text = !string.IsNullOrWhiteSpace(screenText) ? screenText : inputText;
+                if (TryCopyToClipboard(text, store))
+                {
+                    // Paridade com renderer.clearSelection(): a seleção só é
+                    // liberada quando a escrita no clipboard funcionou.
+                    if (!string.IsNullOrWhiteSpace(screenText))
+                    {
+                        _chat.ClearSelection();
+                    }
+                    else
+                    {
+                        _input.ClearSelection();
+                    }
 
-            return;
+                    store.Dispatch(new StatusAction(Cst.TuiText.CopiedSelection));
+                }
+
+                return;
+
+            case CtrlCAction.Cancel:
+                CancelCurrentTurn(notice: true);
+                return;
+
+            default:
+                store.Dispatch(new StatusAction(Cst.TuiText.NoTurnRunning));
+                return;
         }
-
-        if (!store.Busy)
-        {
-            store.Dispatch(new StatusAction(Cst.TuiText.NoTurnRunning));
-            return;
-        }
-
-        CancelCurrentTurn(notice: true);
     }
 
     private void CancelCurrentTurn(bool notice = false)
@@ -655,17 +734,24 @@ public sealed class TerminalGuiApplication(
             return;
         }
 
+        await InitializeSessionAsync(sessionId);
+    }
+
+    private async Task InitializeSessionAsync(string sessionId)
+    {
         var store = StoreFor(sessionId);
         var correlationId = Guid.NewGuid().ToString("D");
         _correlations[correlationId] = store;
+        DispatchToStore(store, new StatusAction(Cst.TuiStatus.LoadingSession));
         try
         {
-            await bridge.InitializeAsync(sessionId, correlationId, CancellationToken.None);
+            await turns.InitializeAsync(sessionId, correlationId, CancellationToken.None);
         }
         catch (Exception exception)
         {
             DispatchToStore(store, new ErrorAction(
-                correlationId, ErrorCodes.Internal, exception.Message));
+                correlationId, ErrorCodes.SessionFailure,
+                $"{Cst.TuiText.SessionLoadFailed} ({exception.Message})"));
         }
         finally
         {
@@ -686,7 +772,7 @@ public sealed class TerminalGuiApplication(
         store.Dispatch(new ClearAction());
         try
         {
-            await bridge.ClearAsync(sessionId, correlationId, CancellationToken.None);
+            await turns.ClearAsync(sessionId, correlationId, CancellationToken.None);
         }
         catch (Exception exception)
         {
@@ -711,7 +797,7 @@ public sealed class TerminalGuiApplication(
         _correlations[correlationId] = store;
         try
         {
-            await bridge.SwitchModelAsync(sessionId, model, correlationId, CancellationToken.None);
+            await turns.SwitchModelAsync(sessionId, model, correlationId, CancellationToken.None);
             DispatchToStore(store, new StatusAction(string.Format(
                 Cst.TuiText.ModelActiveNoticeTemplate,
                 model)));
@@ -731,7 +817,7 @@ public sealed class TerminalGuiApplication(
     {
         try
         {
-            await bridge.DeleteSessionAsync(sessionId, CancellationToken.None);
+            await turns.DeleteSessionAsync(sessionId, CancellationToken.None);
         }
         catch
         {
@@ -746,10 +832,57 @@ public sealed class TerminalGuiApplication(
             return;
         }
 
-        bridge.Decide(pending.Id, approved);
+        turns.Decide(pending.Id, approved);
         ActiveStore.Dispatch(new DecisionAction(pending.Id));
     }
 
+    /// <summary>
+    /// Escreve texto no clipboard do sistema operacional (IApplication.Clipboard).
+    /// Fallback seguro: sem driver/clipboard suportado -> ClipboardUnavailable;
+    /// falha na escrita -> CopyFailed. Nunca lança.
+    /// </summary>
+    private bool TryCopyToClipboard(string text, SessionStore store)
+    {
+        var clipboard = _app?.Clipboard;
+        if (clipboard is null || !clipboard.IsSupported)
+        {
+            store.Dispatch(new StatusAction(Cst.TuiText.ClipboardUnavailable));
+            return false;
+        }
+
+        if (!clipboard.TrySetClipboardData(text))
+        {
+            store.Dispatch(new StatusAction(Cst.TuiText.CopyFailed));
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Ctrl+V: lê o clipboard do sistema operacional e cola no prompt
+    /// (substituindo a seleção atual). Fallback seguro com mensagem própria
+    /// quando o clipboard não existe ou está vazio.
+    /// </summary>
+    private void PasteFromClipboard()
+    {
+        var clipboard = _app?.Clipboard;
+        if (clipboard is null || !clipboard.IsSupported)
+        {
+            ActiveStore.Dispatch(new StatusAction(Cst.TuiText.ClipboardUnavailable));
+            return;
+        }
+
+        if (!clipboard.TryGetClipboardData(out var text) || string.IsNullOrEmpty(text))
+        {
+            ActiveStore.Dispatch(new StatusAction(Cst.TuiText.PasteFailed));
+            return;
+        }
+
+        _input.Paste(text);
+    }
+
+    /// <summary>Ctrl+Y: escreve o ID curto da sessão ativa no clipboard.</summary>
     private void CopySessionId()
     {
         if (_tabs.ActiveId is not { } sessionId)
@@ -757,17 +890,12 @@ public sealed class TerminalGuiApplication(
             return;
         }
 
-        var clipboard = _app?.Clipboard;
         var store = ActiveStore;
-        if (clipboard?.TrySetClipboardData(sessionId) == true)
+        if (TryCopyToClipboard(sessionId, store))
         {
             store.Dispatch(new StatusAction(string.Format(
                 Cst.TuiText.CopiedTemplate,
                 SessionTabs.ShortSessionId(sessionId))));
-        }
-        else
-        {
-            store.Dispatch(new StatusAction(Cst.TuiText.CopyFailed));
         }
     }
 
@@ -869,7 +997,7 @@ public sealed class TerminalGuiApplication(
                 break;
             case MenuActionKind.SetDefaultModel:
                 ShowInfo(string.Format(
-                    Cst.TuiText.DefaultModelInfoTemplate, bridge.DefaultModel));
+                    Cst.TuiText.DefaultModelInfoTemplate, turns.DefaultModel));
                 break;
         }
 
@@ -888,9 +1016,9 @@ public sealed class TerminalGuiApplication(
         "params" => string.Format(
             Cst.TuiText.ModelParamInfoTemplate,
             configuration.Ollama.NumCtx,
-            bridge.DefaultModel),
+            turns.DefaultModel),
         "default" => string.Format(
-            Cst.TuiText.DefaultModelInfoTemplate, bridge.DefaultModel),
+            Cst.TuiText.DefaultModelInfoTemplate, turns.DefaultModel),
         "connect" or "status" => string.Format(
             Cst.TuiText.ProviderStatusTemplate, configuration.Ollama.BaseUrl),
         "pull" => Cst.TuiText.PullInfo,
@@ -1013,7 +1141,7 @@ public sealed class TerminalGuiApplication(
         IReadOnlyList<PickerItem> items;
         try
         {
-            var sessions = await bridge.ListSessionsAsync(CancellationToken.None);
+            var sessions = await turns.ListSessionsAsync(CancellationToken.None);
             items =
             [
                 .. sessions
@@ -1054,7 +1182,7 @@ public sealed class TerminalGuiApplication(
         DispatchToStore(ActiveStore, new StatusAction(Cst.TuiText.ModelLoading));
         try
         {
-            var models = await bridge.ListModelsAsync(_tabs.ActiveId, CancellationToken.None);
+            var models = await turns.ListModelsAsync(_tabs.ActiveId, CancellationToken.None);
             _lastModels = models;
             items =
             [
@@ -1183,13 +1311,7 @@ public sealed class TerminalGuiApplication(
             RemoveTab(active);
         }
 
-        var sessionId = Guid.NewGuid().ToString("D");
-        _tabs = SessionTabs.CreateDraft(_tabs, sessionId, Cst.TuiText.NewSessionLabel);
-        StoreFor(sessionId);
-        RenderTabs();
-        RenderSession();
-        _input.Clear();
-        _input.FocusField();
+        NewDraftTab();
     }
 
     private void CloseTab()
@@ -1199,6 +1321,21 @@ public sealed class TerminalGuiApplication(
             return;
         }
 
+        CloseTabById(sessionId);
+    }
+
+    private void CloseTabAt(int index)
+    {
+        if (index < 0 || index >= _tabs.Tabs.Count)
+        {
+            return;
+        }
+
+        CloseTabById(_tabs.TabAt(index));
+    }
+
+    private void CloseTabById(string sessionId)
+    {
         if (!_tabs.IsDraft(sessionId))
         {
             // Paridade com a TUI TS: fechar aba de sessão salva a remove do host.
@@ -1209,9 +1346,8 @@ public sealed class TerminalGuiApplication(
 
         if (_tabs.ActiveId is null)
         {
-            var fresh = Guid.NewGuid().ToString("D");
-            _tabs = SessionTabs.CreateDraft(_tabs, fresh, Cst.TuiText.NewSessionLabel);
-            StoreFor(fresh);
+            NewDraftTab();
+            return;
         }
 
         RenderTabs();
@@ -1256,7 +1392,51 @@ public sealed class TerminalGuiApplication(
         StoreFor(sessionId);
         RenderTabs();
         RenderSession();
-        _ = InitializeActiveTabAsync();
+        _ = InitializeSessionAsync(sessionId);
+        _input.FocusField();
+    }
+
+    private async Task LoadInitialSessionAsync()
+    {
+        try
+        {
+            var sessions = await turns.ListSessionsAsync(CancellationToken.None);
+            var latest = sessions.OrderByDescending(session => session.UpdatedAt).FirstOrDefault();
+            if (latest is not null)
+            {
+                var label = string.IsNullOrWhiteSpace(latest.Title)
+                    ? SessionTabs.ShortSessionId(latest.Id)
+                    : latest.Title;
+                _tabs = SessionTabs.OpenSession(_tabs, latest.Id, label);
+                StoreFor(latest.Id);
+                RenderTabs();
+                RenderSession();
+                await InitializeSessionAsync(latest.Id);
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            var sessionId = Guid.NewGuid().ToString("D");
+            _tabs = SessionTabs.CreateDraft(_tabs, sessionId, Cst.TuiText.NewSessionLabel);
+            var store = StoreFor(sessionId);
+            RenderTabs();
+            RenderSession();
+            DispatchToStore(store, new ErrorAction(string.Empty, ErrorCodes.SessionFailure, exception.Message));
+            return;
+        }
+
+        NewDraftTab();
+    }
+
+    private void NewDraftTab()
+    {
+        var sessionId = Guid.NewGuid().ToString("D");
+        _tabs = SessionTabs.CreateDraft(_tabs, sessionId, Cst.TuiText.NewSessionLabel);
+        StoreFor(sessionId);
+        RenderTabs();
+        RenderSession();
+        _input.Clear();
         _input.FocusField();
     }
 
@@ -1314,10 +1494,12 @@ public sealed class TerminalGuiApplication(
     private void RenderSession()
     {
         var state = ActiveStore.State;
-        _chat.SetMessages(state.Messages, _thinking);
+        _chat.SetMessages(state.Messages, forceScroll: false);
+        _chat.SetThinking(_thinking);
         _status.Update(
             state,
             _tabs.LabelOf(_tabs.ActiveId ?? string.Empty) ?? string.Empty);
+        _input.UpdateHint(state.Session.Agent, state.Session.Model, state.Status);
         _approval.Update(state.PendingToolRequest);
         if (_root is not null)
         {

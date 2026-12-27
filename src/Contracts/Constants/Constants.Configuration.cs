@@ -31,9 +31,6 @@ public static partial class Constants
         public const string SessionDirectory = ".corvicode/sessions";
         public const int DecisionTimeoutSeconds = Timeouts.DecisionSeconds;
         public const int ExecutionTimeoutSeconds = Timeouts.ExecutionSeconds;
-        public const string ServiceHost = "127.0.0.1";
-        public const string ServiceHostName = "localhost";
-        public const int ServicePort = 0;
     }
 
     /// <summary>Nomes de arquivos, diretórios, sufixos e prefixos de caminho.</summary>
@@ -74,9 +71,6 @@ public static partial class Constants
         public const string OllamaLogFileName = "ollama.log";
         public const string HarnessDllFileName = "CorviCode.dll";
         public const string HarnessFolderName = ".corvicode";
-        public const string RuntimeFolderName = "runtime";
-        public const string ServiceEndpointFileName = "host.json";
-        public const string ServiceEndpointLockSuffix = ".lock";
         public const char WindowsSeparator = '\\';
         public const char UnixSeparator = '/';
         public static readonly char[] SessionIdSafeSpecialCharacters = ['-', '_'];
@@ -135,9 +129,6 @@ public static partial class Constants
         public const string PiDebug = "PI_DEBUG";
         public const string PiDebugLogDir = "PI_DEBUG_LOG_DIR";
         public const string PiWorkspace = "PI_WORKSPACE";
-        public const string PiHostEndpoint = "PI_HOST_ENDPOINT";
-        public const string PiHostPort = "PI_HOST_PORT";
-        public const string PiServiceStdinShutdown = "PI_SERVICE_STDIN_SHUTDOWN";
         public const string PiSkipTui = "PI_SKIP_TUI";
         public const string PiHostLog = "PI_HOST_LOG";
         public const string PiKeepLogs = "PI_KEEP_LOGS";
@@ -155,7 +146,6 @@ public static partial class Constants
         public const string AgentSection = "Agent";
         public const string ToolsSection = "Tools";
         public const string SessionsSection = "Sessions";
-        public const string ServiceSection = "Service";
     }
 }
 
