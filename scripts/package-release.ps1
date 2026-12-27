@@ -48,10 +48,9 @@ if (Test-Path -LiteralPath $payload) {
 }
 
 $backendDir = Join-Path $payload "backend"
-$tuiDir = Join-Path $payload "tui"
-New-Item -ItemType Directory -Path $backendDir, $tuiDir -Force | Out-Null
+New-Item -ItemType Directory -Path $backendDir -Force | Out-Null
 
-Write-Host "Publicando launcher win-x64 self-contained..."
+Write-Host "Publicando CLI corvi (win-x64 self-contained)..."
 dotnet publish (Join-Path $Root "src\CorviCode.csproj") `
     --configuration Release `
     --runtime win-x64 `
@@ -60,17 +59,6 @@ dotnet publish (Join-Path $Root "src\CorviCode.csproj") `
     --output $backendDir
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish falhou com código $LASTEXITCODE"
-}
-
-Write-Host "Publicando TUI (.NET) win-x64 self-contained..."
-dotnet publish (Join-Path $Root "src\Tui.TerminalGui\Tui.TerminalGui.csproj") `
-    --configuration Release `
-    --runtime win-x64 `
-    --self-contained true `
-    -p:Version=$Version `
-    --output $tuiDir
-if ($LASTEXITCODE -ne 0) {
-    throw "dotnet publish da TUI falhou com código $LASTEXITCODE"
 }
 
 Copy-Item -Path (Join-Path $Root "bootstrap-ollama.ps1") -Destination (Join-Path $payload "bootstrap-ollama.ps1") -Force
@@ -86,7 +74,7 @@ set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
 if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
 if errorlevel 1 exit /b 1
-"%~dp0backend\CorviCode.exe" %*
+"%~dp0backend\corvi.exe" %*
 endlocal
 '@
 Set-Content -LiteralPath (Join-Path $payload "corvi.cmd") -Value $launcher -Encoding ascii

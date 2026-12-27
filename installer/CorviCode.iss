@@ -25,7 +25,7 @@ Compression=lzma2/max
 SolidCompression=yes
 OutputDir=installer
 OutputBaseFilename=CorviCode-setup-{#AppVersion}-win-x64
-UninstallDisplayIcon={app}\tui\CorviCode.Tui.exe
+UninstallDisplayIcon={app}\backend\corvi.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -35,7 +35,6 @@ Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; Flags: un
 
 [Files]
 Source: "payload\backend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "payload\tui\*"; DestDir: "{app}\tui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "payload\corvi.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\bootstrap-ollama.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\README.md"; DestDir: "{app}"; Flags: ignoreversion

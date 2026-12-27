@@ -8,8 +8,8 @@ $ErrorActionPreference = 'Stop'
 
 $debugDirectory = [IO.Path]::GetFullPath(
     (Join-Path $WorkspaceRoot 'artifacts\bin\CorviCode\debug'))
-$debugExecutable = Join-Path $debugDirectory 'CorviCode.exe'
-$debugAssembly = Join-Path $debugDirectory 'CorviCode.dll'
+$debugExecutable = Join-Path $debugDirectory 'corvi.exe'
+$debugAssembly = Join-Path $debugDirectory 'corvi.dll'
 
 function Test-DebugProcess {
     param(
@@ -45,7 +45,7 @@ function Test-DebugProcess {
 }
 
 $processes = @(
-    Get-CimInstance Win32_Process -Filter "Name = 'CorviCode.exe' OR Name = 'dotnet.exe'" |
+    Get-CimInstance Win32_Process -Filter "Name = 'corvi.exe' OR Name = 'dotnet.exe'" |
         Where-Object { Test-DebugProcess $_ }
 )
 

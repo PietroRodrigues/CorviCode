@@ -1,6 +1,6 @@
-# CorviCode — primeiros passos
+﻿# CorviCode — primeiros passos
 
-Este pacote já contém o launcher e a TUI em .NET self-contained. **Você não precisa instalar .NET.**
+Este pacote contém a CLI corvi em .NET self-contained (Core no mesmo processo). **Você não precisa instalar .NET.**
 
 Você ainda precisa ter o **Ollama** instalado no computador, porque é ele que executa o modelo de IA. O CorviCode não instala o Ollama.
 
@@ -44,9 +44,10 @@ PI_MODEL=qwen3-6b-iq2-local
 | Comando | Ação |
 |---|---|
 | `/sair` ou `/exit` | Encerra o CorviCode. |
-| `Ctrl+P` | Foca o campo de texto. |
-| `Ctrl+L` | Limpa o contexto da conversa. |
-| `Ctrl+C` | Copia seleção ou cancela o turno; não encerra o programa. |
+| `/model` | Lista os modelos instalados. |
+| `/model <nome ou número>` | Troca o modelo ativo. |
+| `/clear` | Limpa o contexto da conversa. |
+| `Ctrl+C` | Cancela o turno em geração; ocioso, encerra o programa. |
 | `Y` / `N` / `Esc` | Aprova ou nega uma ferramenta sensível. |
 
 Conversas ficam em `.corvicode/sessions/` dentro do diretório de trabalho (`PI_WORKSPACE`). Logs de diagnóstico ficam em `artifacts/debug/`.
@@ -59,9 +60,9 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 
 ```text
 %LOCALAPPDATA%\CorviCode\
-├── corvi.cmd              launcher padrão (TUI + Core no mesmo processo)
-├── backend\              launcher .NET self-contained
-├── tui\                  TUI .NET self-contained (Core embutido)
+├── corvi.cmd              launcher padrão (CLI + Core no mesmo processo)
+├── backend\              CLI corvi .NET self-contained (Core embutido)
+
 ├── .env.example          modelo de configuração
 ├── README.md             documentação do projeto
 └── START_HERE.md         este guia
@@ -71,7 +72,7 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 
 | Script | Uso |
 |---|---|
-| `corvi.cmd` | Padrão: abre a TUI com o Core no mesmo processo. |
+| `corvi.cmd` | Padrão: abre a CLI (REPL) com o Core no mesmo processo. |
 
 Para desinstalar o instalador, use **Adicionar ou remover programas** no Windows. No zip portátil, basta apagar a pasta extraída. Os logs gerados em `artifacts/` são removidos junto.
 

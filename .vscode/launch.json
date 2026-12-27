@@ -2,13 +2,13 @@
   "version": "0.2.0",
   "configurations": [
     {
-      // Launcher do harness: localiza e inicia o executável da TUI .NET.
-      // A config "TUI (.NET in-process)" volta quando src/Tui.TerminalGui for reconstruído.
-      "name": "Supervisor (launcher + TUI)",
+      // CLI corvi: REPL interativo com o Core no mesmo processo.
+      // A config da TUI volta quando src/Tui.TerminalGui for reconstruído.
+      "name": "CLI (corvi)",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build-debug",
-      "program": "${workspaceFolder}/artifacts/bin/CorviCode/debug/CorviCode.dll",
+      "program": "${workspaceFolder}/artifacts/bin/CorviCode/debug/corvi.dll",
       "args": [],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",

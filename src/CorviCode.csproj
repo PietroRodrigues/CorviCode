@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>CorviCode</RootNamespace>
-    <AssemblyName>CorviCode</AssemblyName>
+    <AssemblyName>corvi</AssemblyName>
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
 
