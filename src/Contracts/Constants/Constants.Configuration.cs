@@ -40,13 +40,7 @@ public static partial class Constants
     {
         public const string SessionDirectory = Defaults.SessionDirectory;
         public const string SourceFolderName = "src";
-        public const string TuiFolderName = "Tui.TerminalGui";
-        public const string TuiRelativeDisplay = "src/Tui.TerminalGui";
-        public const string TuiProjectFileName = "Tui.TerminalGui.csproj";
-        public const string TuiInstallFolderName = "tui";
-        public const string TuiAssemblyFileName = "CorviCode.Tui.dll";
-        public const string TuiWindowsAssemblyFileName = "CorviCode.Tui.exe";
-        public static readonly string[] TuiConfigurations = ["debug", "release"];
+        public const string HostProjectFileName = "CorviCode.csproj";
         public const string GlobalJsonFileName = "global.json";
         public const string EnvFileName = ".env";
         public const string GitIgnoreFileName = ".gitignore";
@@ -104,8 +98,6 @@ public static partial class Constants
         public const string Ollama = "ollama";
         public const string OllamaWindowsExecutable = Paths.OllamaWindowsExecutableName;
         public const string WindowsExecutableSuffix = ".exe";
-        public const string Dotnet = "dotnet";
-        public const string Tui = "Tui";
         public const string Git = "git";
     }
 
@@ -129,7 +121,6 @@ public static partial class Constants
         public const string PiDebug = "PI_DEBUG";
         public const string PiDebugLogDir = "PI_DEBUG_LOG_DIR";
         public const string PiWorkspace = "PI_WORKSPACE";
-        public const string PiSkipTui = "PI_SKIP_TUI";
         public const string PiHostLog = "PI_HOST_LOG";
         public const string PiKeepLogs = "PI_KEEP_LOGS";
         public const char CommentPrefix = '#';

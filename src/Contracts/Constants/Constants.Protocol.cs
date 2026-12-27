@@ -232,7 +232,6 @@ public static partial class Constants
         public const string FalseValue = "0";
         public const string TrueWord = "true";
         public const string FalseWord = "false";
-        public const string HostLogPrefix = "[CorviCode] ";
         public const string UnknownBranch = "—";
         public const string AttemptsSeparator = "; ";
         public const char LineFeed = '\n';

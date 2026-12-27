@@ -1,14 +1,10 @@
-// Composition Root do Harness. Um único PiRuntime atende supervisão da TUI
-// (padrão) e migrações (--migrate).
+// Composition Root do CorviCode: ponto único de entrada.
+// Despacha os argumentos para o módulo Cli (REPL interativo e modos one-shot).
+// A TUI futura (src/Tui.TerminalGui) será mais um módulo despachado aqui.
+using CorviCode.Cli;
 using Harness.Configuration;
-using Harness.Process;
 
 EnvFileLoader.Load();
 
-var cli = CliArgumentsParser.Parse(args);
-var runtime = new PiRuntime(cli);
-return await runtime.RunAsync();
-
-
-
-
+var options = CliOptions.Parse(args);
+return CliApplication.Run(options);

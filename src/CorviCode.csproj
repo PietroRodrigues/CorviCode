@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="Cli/**/*.cs" />
     <Compile Include="Configuration/**/*.cs" />
     <Compile Include="DependencyInjection/**/*.cs" />
     <Compile Include="Logging/**/*.cs" />

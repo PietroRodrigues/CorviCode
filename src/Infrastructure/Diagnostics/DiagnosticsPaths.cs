@@ -107,7 +107,7 @@ public static class DiagnosticsPaths
         }
     }
 
-    // Repositório em desenvolvimento: sobe até achar global.json + src/Tui.
+    // Repositório em desenvolvimento: sobe até achar global.json + src/CorviCode.csproj.
     // Instalação empacotada: o pai de AppContext.BaseDirectory é a raiz.
     private static string InstallationRoot()
     {
@@ -117,10 +117,10 @@ public static class DiagnosticsPaths
         {
             if (
                 System.IO.File.Exists(Path.Combine(directory.FullName, Constants.Paths.GlobalJsonFileName)) &&
-                Directory.Exists(Path.Combine(
+                System.IO.File.Exists(Path.Combine(
                     directory.FullName,
                     Constants.Paths.SourceFolderName,
-                    Constants.Paths.TuiFolderName)))
+                    Constants.Paths.HostProjectFileName)))
             {
                 return directory.FullName;
             }
