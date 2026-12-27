@@ -98,6 +98,7 @@ BACKLOG.md
 docs/ARCHITECTURE_PLAN.md
 docs/protocol-v1.md
 docs/BACKLOG.md
+docs/BacklogTUI.md
 
 # Banco SQLite legado que comandos antigos ainda podem criar na raiz
 sessions.db
