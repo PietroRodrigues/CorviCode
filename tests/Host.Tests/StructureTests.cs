@@ -40,6 +40,59 @@ public class StructureTests
         Assert.False(Directory.Exists(Path.Combine(root, "Pi.App")), "A pasta legada Pi.App/ ainda existe.");
     }
 
+    // RNF-04 (§10.1 do docs/BacklogTUI.md): estado e serviços de integração
+    // são puros — não referenciam Terminal.Gui. As camadas são criadas nas
+    // tarefas RF; o guardrail vale desde já (verde por vacuidade até lá).
+    [Fact]
+    public void Tui_CamadasPuras_NaoReferenciamTerminalGui()
+    {
+        var root = FindRoot();
+        var pureLayers = new[] { "src/Tui/State", "src/Tui/Services" };
+
+        foreach (var layer in pureLayers)
+        {
+            var directory = Path.Combine(
+                root,
+                layer.Replace('/', Path.DirectorySeparatorChar));
+            if (!Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            {
+                var code = File.ReadAllText(file);
+                Assert.DoesNotContain(
+                    "Terminal.Gui",
+                    code,
+                    StringComparison.Ordinal);
+            }
+        }
+    }
+
+    // RNF-04 (§10.3): views não chamam o Core diretamente — apenas via
+    // TurnService/TuiEventSink (contratos de serviço).
+    [Fact]
+    public void Tui_Views_NaoChamamCoreDiretamente()
+    {
+        var root = FindRoot();
+        var views = Path.Combine(
+            root,
+            "src/Tui/Views".Replace('/', Path.DirectorySeparatorChar));
+        if (!Directory.Exists(views))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(views, "*.cs", SearchOption.AllDirectories))
+        {
+            var code = File.ReadAllText(file);
+            Assert.DoesNotContain("Core.Engine", code, StringComparison.Ordinal);
+            Assert.DoesNotContain("Core.Abstractions", code, StringComparison.Ordinal);
+            Assert.DoesNotContain("Infrastructure.", code, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Core_NaoReferenciaCamadasExternas()
     {
