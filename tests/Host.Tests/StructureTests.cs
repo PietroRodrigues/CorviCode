@@ -26,13 +26,6 @@ public class StructureTests
             "src/Infrastructure/Persistence/TranscriptStore.cs",
             "src/Infrastructure/Persistence/SqliteSessionRepository.cs",
             "src/Infrastructure/Persistence/MigrationRunner.cs",
-            "src/Tui.TerminalGui/App/Program.cs",
-            "src/Tui.TerminalGui/App/TerminalGuiApplication.cs",
-            "src/Tui.TerminalGui/App/TerminalGuiLayout.cs",
-            "src/Tui.TerminalGui/Services/AgentTurnService.cs",
-            "src/Tui.TerminalGui/Services/TuiEventSink.cs",
-            "src/Tui.TerminalGui/State/SessionReducer.cs",
-            "src/Tui.TerminalGui/Views/InputView.cs",
             "tests/Core.Tests/Core.Tests.csproj",
             "tests/Infrastructure.Tests/Infrastructure.Tests.csproj",
             "tests/Host.Tests/Host.Tests.csproj"
