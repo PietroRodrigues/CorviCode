@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Cli/**/*.cs" />
+    <Compile Include="Tui/**/*.cs" />
     <Compile Include="Configuration/**/*.cs" />
     <Compile Include="DependencyInjection/**/*.cs" />
     <Compile Include="Logging/**/*.cs" />
@@ -22,6 +23,7 @@
 
   <ItemGroup>
     <PackageReference Include="System.Text.Json" />
+    <PackageReference Include="Terminal.Gui" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />

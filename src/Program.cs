@@ -1,10 +1,25 @@
 // Composition Root do CorviCode: ponto único de entrada.
-// Despacha os argumentos para o módulo Cli (REPL interativo e modos one-shot).
-// A TUI futura (src/Tui.TerminalGui) será mais um módulo despachado aqui.
+// Despacha os argumentos para os módulos: Tui (padrão, decisão D1 do
+// docs/BacklogTUI.md), Cli/REPL (--mini) e modos one-shot
+// (-m list, -s, --migrate, -h).
 using CorviCode.Cli;
+using CorviCode.Tui;
+using Contracts.Constants;
 using Harness.Configuration;
 
 EnvFileLoader.Load();
 
 var options = CliOptions.Parse(args);
-return CliApplication.Run(options);
+
+// Regra D1 sem TTY: com stdin/stdout redirecionado (pipe/CI) a TUI não pode
+// abrir — cai para o REPL mini com aviso, nunca trava sem terminal.
+if (options.Mode == CliMode.Tui &&
+    (Console.IsInputRedirected || Console.IsOutputRedirected))
+{
+    Console.Error.WriteLine(Constants.Cli.MiniFallbackNotice);
+    options = options with { Mode = CliMode.Repl };
+}
+
+return options.Mode == CliMode.Tui
+    ? TuiApplication.Run()
+    : CliApplication.Run(options);

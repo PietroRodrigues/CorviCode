@@ -229,6 +229,14 @@ public static partial class Constants
         public const int ApprovalInputChars = 160;
         public const int ThinkingIntervalMilliseconds = 350;
     }
+
+    /// <summary>Textos do esqueleto mínimo da TUI (tarefa RNF-02).</summary>
+    public static class TuiSkeleton
+    {
+        public const string Welcome =
+            "{0} — TUI\n\nEsqueleto mínimo (RNF-02): a interface rica chega nas próximas tarefas.\nPressione Esc para sair.";
+        public const string ExitHint = "Esc para sair";
+    }
 }
 
 

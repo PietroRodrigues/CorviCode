@@ -16,8 +16,13 @@ public static partial class Constants
         public const string SettingsFlag = "-s";
         public const string SettingsFlagLong = "--settings";
         public const string MigrateFlag = "--migrate";
+        public const string MiniFlag = "--mini";
         public const string ModelFlag = "-m";
         public const string ModelFlagLong = "--model";
+
+        /// <summary>Aviso quando não há terminal interativo e a TUI não pode abrir (regra D1 sem TTY).</summary>
+        public const string MiniFallbackNotice =
+            "terminal não interativo detectado: usando o REPL (--mini). Abra em um terminal interativo para usar a TUI.";
 
         /// <summary>Valor especial de -m que lista os modelos em vez de definir um.</summary>
         public const string ModelListKeyword = "list";
@@ -29,26 +34,29 @@ public static partial class Constants
             "a opção -m exige um nome de modelo (ou 'list' para listar os modelos).";
         public const string UnknownArgumentTemplate = "argumento desconhecido: {0}.";
         public const string ConflictingActions =
-            "combine apenas uma ação por execução (-m, -s, --migrate ou -h).";
+            "combine apenas uma ação por execução (-s, -m list, --migrate ou -h); --mini é modificador.";
 
         // ----- Ajuda -----
         public const string HelpText = """
             corvi — assistente local de IA no terminal
 
             Uso:
-              corvi                 conversa interativa (REPL)
-              corvi -m <modelo>     inicia com o modelo escolhido
+              corvi                 abre a TUI (interface rica)
+              corvi --mini          abre o REPL de texto (CLI)
+              corvi -m <modelo>     inicia com o modelo escolhido (TUI ou --mini)
               corvi -m list         lista os modelos instalados
               corvi -s              mostra a configuração resolvida
               corvi --migrate       executa as migrações SQLite e encerra
               corvi -h              mostra esta ajuda
 
-            Durante a conversa:
+            No REPL (--mini):
               /model                lista os modelos
               /model <nome|número>  troca o modelo ativo
               /clear                limpa o contexto da conversa
               /help                 mostra estes comandos
               /sair                 encerra (Ctrl+C também sai quando ocioso)
+
+            Nota: sem terminal interativo (pipe/CI), corvi usa o REPL automaticamente.
             """;
 
         // ----- REPL -----

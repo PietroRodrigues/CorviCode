@@ -77,23 +77,26 @@ A TUI em Bun/OpenTUI, a TUI em Terminal.Gui (em reconstrução guiada por `docs/
 
 ## Modos de execução
 
-Tudo passa pelo mesmo executável (`corvi`); o modo é escolhido pelas flags:
+Tudo passa pelo mesmo executável (`corvi`); o modo é escolhido pelas flags (decisão D1 em `docs/BacklogTUI.md`):
 
 | Modo | Comando | Uso |
 |---|---|---|
-| **REPL** (padrão) | `corvi` ou `dotnet run --project src/CorviCode.csproj` | Conversa interativa com o Core no mesmo processo. |
-| **Modelo inicial** | `corvi -m <modelo>` | REPL já iniciando com o modelo escolhido. |
+| **TUI** (padrão) | `corvi` | Interface rica em Terminal.Gui (módulo `src/Tui/`, em reconstrução — esqueleto mínimo). Sem terminal interativo (pipe/CI), cai automaticamente para o REPL. |
+| **REPL** | `corvi --mini` | Conversa interativa de texto com o Core no mesmo processo (módulo `src/Cli/`). |
+| **Modelo inicial** | `corvi -m <modelo>` | Inicia na frente padrão (TUI ou `--mini`) com o modelo escolhido. |
 | **Listar modelos** | `corvi -m list` | Lista os modelos do Ollama e encerra. |
 | **Settings** | `corvi -s` | Mostra a configuração resolvida e encerra. |
 | **Ajuda** | `corvi -h` | Mostra o uso e encerra. |
 | **Migração** | `corvi --migrate` | Executa migrações SQLite e encerra. |
 
+`--mini` é modificador, não ação: one-shots (`-s`, `-m list`, `--migrate`, `-h`) vencem sem conflito.
+
 ### Ciclo de vida
 
-1. `Program.cs` parseia os argumentos (`CliOptions`) e despacha para `CliApplication.Run`.
-2. A CLI compõe o host in-process (Core + Ollama + ferramentas) via `HostConfigurationLoader` + extensões de DI; o Ollama sobe em background (best-effort).
-3. O REPL executa turnos via `CliTurnService` (`SessionOrchestratorRegistry`) e renderiza eventos via `CliEventSink` (`IEventSink`).
-4. Ao sair (`/sair`, EOF no stdin ou Ctrl+C ocioso), o processo encerra; o Ollama iniciado por ele para apenas com `OLLAMA_STOP_ON_EXIT=1` (padrão: continua aberto entre execuções).
+1. `Program.cs` parseia os argumentos (`CliOptions`) e despacha: `Tui` → `TuiApplication.Run()` (módulo `src/Tui/`); demais → `CliApplication.Run`.
+2. A frente interativa compõe o host in-process (Core + Ollama + ferramentas) via `HostConfigurationLoader` + extensões de DI; o Ollama sobe em background (best-effort).
+3. O REPL executa turnos via `CliTurnService` (`SessionOrchestratorRegistry`) e renderiza eventos via `CliEventSink` (`IEventSink`); a TUI usará o mesmo padrão (serviço compartilhado — decisão D2).
+4. Ao sair (`/sair`, EOF no stdin ou Ctrl+C ocioso na frente mini; Esc na TUI), o processo encerra; o Ollama iniciado por ele para apenas com `OLLAMA_STOP_ON_EXIT=1` (padrão: continua aberto entre execuções).
 
 ## Como o projeto está sendo construído
 

@@ -8,7 +8,10 @@ namespace CorviCode.Cli;
 
 public enum CliMode
 {
-    /// <summary>Abre o REPL interativo.</summary>
+    /// <summary>Abre a TUI (módulo src/Tui) — padrão do corvi (decisão D1).</summary>
+    Tui,
+
+    /// <summary>Abre o REPL interativo (--mini).</summary>
     Repl,
 
     /// <summary>Imprime a ajuda e encerra.</summary>
@@ -38,6 +41,11 @@ public sealed record CliOptions(CliMode Mode, string? Model, string? UsageError)
         CliMode? mode = null;
         string? model = null;
         string? error = null;
+
+        // --mini é modificador, não ação: só troca a frente padrão (TUI→REPL).
+        // One-shots (-h, -s, -m list, --migrate) vencem sem conflito, pois
+        // não abrem nenhuma frente interativa.
+        var preferMini = false;
 
         void SetMode(CliMode candidate)
         {
@@ -72,6 +80,10 @@ public sealed record CliOptions(CliMode Mode, string? Model, string? UsageError)
                     SetMode(CliMode.Migrate);
                     break;
 
+                case Cst.Cli.MiniFlag:
+                    preferMini = true;
+                    break;
+
                 case Cst.Cli.ModelFlag:
                 case Cst.Cli.ModelFlagLong:
                     if (index + 1 >= args.Length)
@@ -86,8 +98,9 @@ public sealed record CliOptions(CliMode Mode, string? Model, string? UsageError)
                     }
                     else
                     {
+                        // -m <nome> define o modelo sem fixar a frente: o modo
+                        // final é Tui (padrão) ou Repl (--mini).
                         model = args[index + 1];
-                        SetMode(CliMode.Repl);
                         index++;
                     }
 
@@ -112,6 +125,7 @@ public sealed record CliOptions(CliMode Mode, string? Model, string? UsageError)
             return new CliOptions(CliMode.Error, model, error ?? Cst.Cli.UsageHint);
         }
 
-        return new CliOptions(mode ?? CliMode.Repl, model, null);
+        var resolved = mode ?? (preferMini ? CliMode.Repl : CliMode.Tui);
+        return new CliOptions(resolved, model, null);
     }
 }

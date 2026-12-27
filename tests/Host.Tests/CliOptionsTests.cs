@@ -7,13 +7,48 @@ namespace Host.Tests;
 public class CliOptionsTests
 {
     [Fact]
-    public void SemArgumentos_ModoRepl()
+    public void SemArgumentos_ModoTui()
     {
+        // D1: o padrão do corvi é a TUI; o REPL exige --mini.
         var options = CliOptions.Parse([]);
 
-        Assert.Equal(CliMode.Repl, options.Mode);
+        Assert.Equal(CliMode.Tui, options.Mode);
         Assert.Null(options.Model);
         Assert.Null(options.UsageError);
+    }
+
+    [Fact]
+    public void MiniFlag_ModoRepl()
+    {
+        var options = CliOptions.Parse(["--mini"]);
+
+        Assert.Equal(CliMode.Repl, options.Mode);
+    }
+
+    [Fact]
+    public void MiniComModelo_ReplComModelo()
+    {
+        var options = CliOptions.Parse(["--mini", "-m", "qwen2.5:3b"]);
+
+        Assert.Equal(CliMode.Repl, options.Mode);
+        Assert.Equal("qwen2.5:3b", options.Model);
+    }
+
+    [Fact]
+    public void MiniComSettings_SettingsVence()
+    {
+        // One-shot vence o modificador --mini (não abre frente interativa).
+        var options = CliOptions.Parse(["--mini", "-s"]);
+
+        Assert.Equal(CliMode.Settings, options.Mode);
+    }
+
+    [Fact]
+    public void MiniMaisHelp_HelpVence()
+    {
+        var options = CliOptions.Parse(["--mini", "-h"]);
+
+        Assert.Equal(CliMode.Help, options.Mode);
     }
 
     [Theory]
@@ -48,12 +83,12 @@ public class CliOptionsTests
     [Theory]
     [InlineData("-m")]
     [InlineData("--model")]
-    public void ModelComValor_ModoReplComModelo(string flag)
+    public void ModelComValor_ModoPadraoTuiComModelo(string flag)
     {
-        var options = CliOptions.Parse([flag, "qwen3:4b"]);
+        var options = CliOptions.Parse([flag, "qwen2.5:3b"]);
 
-        Assert.Equal(CliMode.Repl, options.Mode);
-        Assert.Equal("qwen3:4b", options.Model);
+        Assert.Equal(CliMode.Tui, options.Mode);
+        Assert.Equal("qwen2.5:3b", options.Model);
         Assert.Null(options.UsageError);
     }
 
@@ -124,11 +159,11 @@ public class CliOptionsTests
     }
 
     [Fact]
-    public void ModelDepoisDeFlagUnica_MantemRepl()
+    public void ModelSozinho_MantemTuiPadrao()
     {
         var options = CliOptions.Parse(["-m", "llama3.2:3b"]);
 
-        Assert.Equal(CliMode.Repl, options.Mode);
+        Assert.Equal(CliMode.Tui, options.Mode);
         Assert.Equal("llama3.2:3b", options.Model);
     }
 }
