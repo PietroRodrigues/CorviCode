@@ -14,7 +14,10 @@ public class ConstantsTests
     [
         "Protocol/Commands.cs",
         "Protocol/Events.cs",
-        "Protocol/Envelope.cs"
+        "Protocol/Envelope.cs",
+        // §10.2 do docs/BacklogTUI.md: o tema da TUI é a fonte da paleta
+        // (cores 16/nomes) e fica isento, como os arquivos de Constants.
+        "Tui/Theme.cs"
     ];
 
     private const string ConstantsDirectory = "src/Contracts/Constants/";
