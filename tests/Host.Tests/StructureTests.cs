@@ -41,8 +41,8 @@ public class StructureTests
     }
 
     // RNF-04 (§10.1 do docs/BacklogTUI.md): estado e serviços de integração
-    // são puros — não referenciam Terminal.Gui. As camadas são criadas nas
-    // tarefas RF; o guardrail vale desde já (verde por vacuidade até lá).
+    // são puros — não referenciam a biblioteca de UI. As camadas são criadas
+    // nas tarefas RF; o guardrail vale desde já (verde até lá).
     [Fact]
     public void Tui_CamadasPuras_NaoReferenciamTerminalGui()
     {
@@ -61,7 +61,7 @@ public class StructureTests
 
             foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
             {
-                var code = File.ReadAllText(file);
+                var code = StripComments(File.ReadAllText(file));
                 Assert.DoesNotContain(
                     "Terminal.Gui",
                     code,
@@ -86,11 +86,121 @@ public class StructureTests
 
         foreach (var file in Directory.EnumerateFiles(views, "*.cs", SearchOption.AllDirectories))
         {
-            var code = File.ReadAllText(file);
+            var code = StripComments(File.ReadAllText(file));
             Assert.DoesNotContain("Core.Engine", code, StringComparison.Ordinal);
             Assert.DoesNotContain("Core.Abstractions", code, StringComparison.Ordinal);
             Assert.DoesNotContain("Infrastructure.", code, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>
+    /// Apaga comentários (// e /* */) preservando o resto do código, para que
+    /// menções documentais não disparem os guardrails de fronteira.
+    /// </summary>
+    private static string StripComments(string code)
+    {
+        var result = new System.Text.StringBuilder(code.Length);
+        var index = 0;
+
+        while (index < code.Length)
+        {
+            var c = code[index];
+            var next = index + 1 < code.Length ? code[index + 1] : '\0';
+
+            if (c == '/' && next == '/')
+            {
+                while (index < code.Length && code[index] != '\n')
+                {
+                    result.Append(' ');
+                    index += 1;
+                }
+
+                continue;
+            }
+
+            if (c == '/' && next == '*')
+            {
+                result.Append("  ");
+                index += 2;
+                while (index < code.Length &&
+                       !(code[index] == '*' && index + 1 < code.Length && code[index + 1] == '/'))
+                {
+                    result.Append(code[index] == '\n' ? '\n' : ' ');
+                    index += 1;
+                }
+
+                result.Append("  ");
+                index += 2;
+                continue;
+            }
+
+            // String verbatim (@"..."): só "" duplo fecha; sem escapes.
+            if (c == '@' && next == '"')
+            {
+                result.Append("@\"");
+                index += 2;
+                while (index < code.Length)
+                {
+                    if (code[index] == '"')
+                    {
+                        if (index + 1 < code.Length && code[index + 1] == '"')
+                        {
+                            result.Append("\"\"");
+                            index += 2;
+                            continue;
+                        }
+
+                        result.Append('"');
+                        index += 1;
+                        break;
+                    }
+
+                    result.Append(code[index]);
+                    index += 1;
+                }
+
+                continue;
+            }
+
+            // String normal e char literal: preserva escapes com backslash.
+            if (c == '"' || c == '\'')
+            {
+                result.Append(c);
+                index += 1;
+                while (index < code.Length)
+                {
+                    if (code[index] == '\\')
+                    {
+                        result.Append(code[index]);
+                        index += 1;
+                        if (index < code.Length)
+                        {
+                            result.Append(code[index]);
+                            index += 1;
+                        }
+
+                        continue;
+                    }
+
+                    if (code[index] == c)
+                    {
+                        result.Append(c);
+                        index += 1;
+                        break;
+                    }
+
+                    result.Append(code[index]);
+                    index += 1;
+                }
+
+                continue;
+            }
+
+            result.Append(c);
+            index += 1;
+        }
+
+        return result.ToString();
     }
 
     [Fact]
