@@ -11,6 +11,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $Source 'corvi.cmd'))) {
     throw "Payload not found in $Source. Run scripts/package-release.ps1 -SkipInstaller first."
 }
 
+# Instalação limpa: remove a pasta anterior por completo para não deixar
+# resquícios de releases antigas (ex.: payload tui/ e scripts obsoletos).
+if (Test-Path -LiteralPath $Target) {
+    Remove-Item -LiteralPath $Target -Recurse -Force
+}
 New-Item -ItemType Directory -Path $Target -Force | Out-Null
 foreach ($item in (Get-ChildItem -LiteralPath $Source -Force)) {
     Copy-Item -LiteralPath $item.FullName -Destination $Target -Recurse -Force
