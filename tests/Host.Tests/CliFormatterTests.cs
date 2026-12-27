@@ -30,6 +30,16 @@ public class CliFormatterTests
     }
 
     [Fact]
+    public void AssistantLabel_RomuloComNomeEModelo()
+    {
+        var label = CliFormatter.AssistantLabel("qwen2.5:3b");
+
+        Assert.Contains(Constants.Cli.AppName, label, StringComparison.Ordinal);
+        Assert.Contains("qwen2.5:3b", label, StringComparison.Ordinal);
+        Assert.EndsWith(": ", label, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Banner_IncludeModeloEWorkspace()
     {
         var banner = CliFormatter.Banner("qwen3:4b", @"C:\repo");

@@ -109,7 +109,11 @@ public static class CliApplication
     {
         // O sink é criado antes do host para que o REPL e o container DI
         // compartilhem a mesma instância (eventos + aprovação no console).
-        var sink = new CliEventSink(Console.Out);
+        // Com output redirecionado (pipe/log), a animação fica desligada.
+        var sink = new CliEventSink(Console.Out)
+        {
+            AnimateThinking = !Console.IsOutputRedirected
+        };
         using var host = BuildHost(out var configuration, sink);
 
         var turns = host.Services.GetRequiredService<CliTurnService>();
@@ -143,7 +147,7 @@ public static class CliApplication
             }
         });
 
-        var repl = new CliRepl(turns, Console.In, Console.Out);
+        var repl = new CliRepl(turns, sink, Console.In, Console.Out);
         repl.RunAsync(initialModel, configuration.Workspace, CancellationToken.None)
             .GetAwaiter()
             .GetResult();

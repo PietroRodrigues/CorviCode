@@ -156,7 +156,7 @@ Depois, em uma **nova** janela do `cmd.exe`, PowerShell ou Windows Terminal, abr
 corvi
 ```
 
-O diretório atual do terminal é usado como workspace (`PI_WORKSPACE`), sem mudar o `cwd`. Antes de abrir a CLI, `bootstrap-ollama.ps1` garante o Ollama e o modelo padrão `qwen3:4b` (ou `$env:PI_MODEL`), baixando-o se necessário; configure `$env:OLLAMA_BASE_URL` para outro host. Use `/model` na CLI para listar e trocar entre os modelos baixados em runtime, e `$env:PI_NUM_CTX` para ajustar o `num_ctx` (padrão `4096`).
+O diretório atual do terminal é usado como workspace (`PI_WORKSPACE`), sem mudar o `cwd`. Antes de abrir a CLI, `bootstrap-ollama.ps1` garante o Ollama e o modelo padrão `qwen2.5:3b` (ou `$env:PI_MODEL`), baixando-o se necessário; configure `$env:OLLAMA_BASE_URL` para outro host. Use `/model` na CLI para listar e trocar entre os modelos baixados em runtime, e `$env:PI_NUM_CTX` para ajustar o `num_ctx` (padrão `4096`).
 
 <!-- MÍDIA:
 
@@ -180,7 +180,7 @@ Depois de enviar os arquivos para docs/media/, remova somente os delimitadores H
 
 ```powershell
 # 1. Instale o modelo padrão no Ollama (o bootstrap também faz isso automaticamente ao abrir o CorviCode)
-ollama pull qwen3:4b
+ollama pull qwen2.5:3b
 
 # 2. (Opcional) copie a configuração e ajuste o que precisar
 Copy-Item .env.example .env
@@ -199,7 +199,7 @@ dotnet run --project src/CorviCode.csproj -- -s   # mostra a configuração reso
 dotnet run --project src/CorviCode.csproj -- -m list   # lista os modelos do Ollama
 ```
 
-> **Tool calling:** o padrão `qwen3:4b` pertence à família `qwen3`, detectada como compatível com ferramentas. Outro exemplo: `PI_MODEL=qwen3-6b-iq2-local`. Na CLI, `/model` lista os modelos baixados no Ollama e `/model <nome>` (ou `/model <número>`) troca o modelo ativo da sessão sem reiniciar o harness.
+> **Tool calling:** o padrão `qwen2.5:3b` pertence à família `qwen2.5`, detectada como compatível com ferramentas. Outro exemplo: `PI_MODEL=qwen3:4b`. Na CLI, `/model` lista os modelos baixados no Ollama e `/model <nome>` (ou `/model <número>`) troca o modelo ativo da sessão sem reiniciar o harness.
 
 ## Como funciona em execução
 

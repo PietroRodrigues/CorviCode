@@ -20,6 +20,10 @@ public static class CliFormatter
     public static string Banner(string model, string workspace) =>
         string.Format(Cst.Cli.BannerTemplate, Cst.Cli.AppName, model, workspace);
 
+    /// <summary>Rótulo do emissor do turno: "corvi (modelo): " antes do texto.</summary>
+    public static string AssistantLabel(string model) =>
+        string.Format(Cst.Cli.AssistantLabelTemplate, Cst.Cli.AppName, model);
+
     public static string Farewell() => Cst.Cli.Farewell;
 
     public static string SlashHelp() => Cst.Cli.SlashHelpText;

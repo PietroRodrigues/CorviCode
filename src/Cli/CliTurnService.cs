@@ -18,6 +18,10 @@ public sealed class CliTurnService(
     /// <summary>Modelo padrão da configuração (appsettings/PI_MODEL).</summary>
     public string DefaultModel => agents.DefaultModel;
 
+    /// <summary>Modelo ativo da sessão; cai no padrão quando ainda não há orchestrator.</summary>
+    public string ActiveModel(string sessionId) =>
+        agents.TryGetActiveModel(sessionId) ?? agents.DefaultModel;
+
     public async Task RunTurnAsync(
         string sessionId,
         string text,

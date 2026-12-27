@@ -10,6 +10,7 @@ namespace CorviCode.Cli;
 
 public sealed class CliRepl(
     CliTurnService turns,
+    CliEventSink sink,
     TextReader input,
     TextWriter output)
 {
@@ -90,6 +91,7 @@ public sealed class CliRepl(
             cancellationToken);
 
         var correlationId = Guid.NewGuid().ToString(Cst.Formats.GuidN);
+        sink.BeginTurn(turns.ActiveModel(_sessionId));
         try
         {
             await turns.RunTurnAsync(_sessionId, text, correlationId, linked.Token);
@@ -115,6 +117,7 @@ public sealed class CliRepl(
         }
         finally
         {
+            sink.EndTurn();
             _turn = null;
         }
     }

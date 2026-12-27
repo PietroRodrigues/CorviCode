@@ -52,9 +52,18 @@ public static partial class Constants
             """;
 
         // ----- REPL -----
-        public const string ReplPrompt = "corvi> ";
+        public const string ReplPrompt = "você> ";
         public const string BannerTemplate =
             "{0} — modelo {1} · workspace {2}\ndigite uma mensagem; /help mostra os comandos.";
+
+        /// <summary>Rótulo da mensagem do assistente, com o nome do modelo ativo.</summary>
+        public const string AssistantLabelTemplate = "{0} ({1}): ";
+
+        /// <summary>Indicador de geração: "pensando" + quadro animado de pontos.</summary>
+        public const string ThinkingTemplate = "pensando{0}";
+        public static readonly string[] ThinkingFrames = [".", "..", "..."];
+        public const int ThinkingIntervalMs = 350;
+        public static readonly int ThinkingMaxLength = ThinkingTemplate.Length + ThinkingFrames[^1].Length;
         public const string Farewell = "até logo!";
         public const string TurnCancelled = "turno cancelado.";
         public const string SlashHelpText =

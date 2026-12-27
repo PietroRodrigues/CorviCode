@@ -102,7 +102,7 @@ public static partial class Constants
         public const string SessionPickerTitle = "Abrir sessão";
         public const string ModelPickerTitle = "Modelos instalados no Ollama";
         public const string ModelPickerEmpty =
-            "Nenhum modelo baixado. Rode: ollama pull qwen3:4b";
+            "Nenhum modelo baixado. Rode: ollama pull qwen2.5:3b";
         public const string ModelPickerUnavailable =
             "Ollama offline ou indisponivel. O modelo ativo foi mantido.";
         public const string InfoTitle = "Informação";

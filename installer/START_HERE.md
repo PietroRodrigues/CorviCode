@@ -28,7 +28,7 @@ O diretório atual do terminal é usado como workspace.
 2. Baixe o modelo padrão abrindo um terminal e executando (o `corvi` também instala/inicia o Ollama e baixa o modelo automaticamente se faltarem):
 
    ```powershell
-   ollama pull qwen3:4b
+   ollama pull qwen2.5:3b
    ```
 
 3. (Opcional) copie `.env.example` para `.env` na pasta da instalação e ajuste `PI_MODEL`, `OLLAMA_BASE_URL` ou outros parâmetros.

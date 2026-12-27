@@ -80,9 +80,10 @@ public static partial class Constants
     // Finalidade: nomes usados na detecção de tool calling.
     public static class Models
     {
+        public const string Qwen25 = "qwen2.5";
         public const string Qwen3 = "qwen3";
         public const string Llama3 = "llama3";
-        public static readonly string[] ToolCapableFamilies = [Qwen3, Llama3];
+        public static readonly string[] ToolCapableFamilies = [Qwen25, Qwen3, Llama3];
     }
 
     /// <summary>Nomes, prefixos e listas usados pelas ferramentas.</summary>

@@ -132,6 +132,73 @@ public class CliEventSinkTests
     }
 
     [Fact]
+    public async Task BeginTurn_ComModelo_EscreveRotuloUmaUnicaVez()
+    {
+        var (sink, output) = CreateSink();
+        sink.BeginTurn("qwen2.5:3b");
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("ola "));
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("mundo"));
+
+        var text = output.ToString();
+        var expectedLabel = CliFormatter.AssistantLabel("qwen2.5:3b");
+        Assert.Contains(expectedLabel, text, StringComparison.Ordinal);
+        // O rótulo aparece uma única vez por turno.
+        var first = text.IndexOf(expectedLabel, StringComparison.Ordinal);
+        var last = text.LastIndexOf(expectedLabel, StringComparison.Ordinal);
+        Assert.Equal(first, last);
+        Assert.Contains("ola mundo", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BeginTurn_SemModelo_SemRotulo()
+    {
+        var (sink, output) = CreateSink();
+        sink.BeginTurn(null);
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("oi"));
+
+        var text = output.ToString();
+        Assert.Contains("oi", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("(", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BeginTurn_AnimacaoPensando_EApagadaNoPrimeiroDelta()
+    {
+        var (sink, output) = CreateSink();
+        sink.BeginTurn("m");
+
+        // Sem deltas: a animação escreve quadros "pensando" com \r.
+        await Task.Delay(Constants.Cli.ThinkingIntervalMs * 2 + 60);
+        var during = output.ToString();
+        Assert.Contains("pensando", during, StringComparison.Ordinal);
+        Assert.Contains('\r', during);
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("resposta"));
+        var after = output.ToString();
+
+        // O quadro é apagado (espaços + \r) antes do texto visível.
+        Assert.EndsWith("resposta", after, StringComparison.Ordinal);
+        sink.EndTurn();
+    }
+
+    [Fact]
+    public async Task EndTurn_Idempotente_EResetarTurno()
+    {
+        var (sink, output) = CreateSink();
+        sink.BeginTurn("m");
+        sink.EndTurn();
+        sink.EndTurn(); // segunda vez não lança
+
+        // Novo turno sem BeginTurn: sem rótulo, sem animação.
+        output.Clear();
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("seco"));
+        Assert.DoesNotContain("pensando", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("(", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EventoDesconhecido_IgnoradoSemErro()
     {
         var (sink, output) = CreateSink();
