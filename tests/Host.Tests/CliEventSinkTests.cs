@@ -1,0 +1,154 @@
+// Guardrail do sink de eventos da CLI: roteamento Core -> console sem I/O real.
+using System.Text;
+using Contracts.Constants;
+using Contracts.Protocol;
+using CorviCode.Cli;
+using Xunit;
+
+namespace Host.Tests;
+
+public class CliEventSinkTests
+{
+    private static (CliEventSink Sink, StringBuilder Output) CreateSink(
+        Func<ToolRequest, bool>? approval = null)
+    {
+        var output = new StringBuilder();
+        var sink = new CliEventSink(new StringWriter(output)) { ApprovalHandler = approval };
+        return (sink, output);
+    }
+
+    [Fact]
+    public async Task StreamDelta_EscreveTextoSemQuebra()
+    {
+        var (sink, output) = CreateSink();
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("ola "));
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("mundo"));
+
+        Assert.Equal("ola mundo", output.ToString());
+    }
+
+    [Fact]
+    public async Task StreamDeltaFinal_QuebraLinha()
+    {
+        var (sink, output) = CreateSink();
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("fim", Final: true));
+
+        Assert.Equal(Environment.NewLine, output.ToString());
+    }
+
+    [Fact]
+    public async Task StreamDeltaVazio_NaoEscreveNada()
+    {
+        var (sink, output) = CreateSink();
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta(string.Empty));
+
+        Assert.Equal(string.Empty, output.ToString());
+    }
+
+    [Fact]
+    public async Task ToolResult_LinhaComMarcador()
+    {
+        var (sink, output) = CreateSink();
+
+        await sink.PublishAsync(EventTypes.ToolResult, new ToolResult("id", "read_file", true, "ok"));
+
+        Assert.Contains("read_file", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ErrorEvent_LinhaComCodeEMessage()
+    {
+        var (sink, output) = CreateSink();
+
+        await sink.PublishAsync(EventTypes.ErrorEvent, new ErrorInfo("llm_failure", "explodiu"));
+
+        var text = output.ToString();
+        Assert.Contains("llm_failure", text, StringComparison.Ordinal);
+        Assert.Contains("explodiu", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ToolRequestSemDecisao_ApenasLinhaInformativa()
+    {
+        var (sink, output) = CreateSink();
+
+        await sink.PublishAsync(
+            EventTypes.ToolRequest,
+            new ToolRequest("id", "search_code", "{}", "ReadOnly", RequiresDecision: false));
+
+        var text = output.ToString();
+        Assert.Contains("search_code", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("[Y]", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ToolRequestComDecisao_Aprovado_InvocaHandlerEConfirma()
+    {
+        ToolRequest? recebido = null;
+        var (sink, output) = CreateSink(request =>
+        {
+            recebido = request;
+            return true;
+        });
+
+        await sink.PublishAsync(
+            EventTypes.ToolRequest,
+            new ToolRequest("req-1", "edit_file", "{}", "Write", RequiresDecision: true));
+
+        Assert.NotNull(recebido);
+        Assert.Equal("req-1", recebido!.ToolRequestId);
+
+        var text = output.ToString();
+        Assert.Contains("edit_file", text, StringComparison.Ordinal);
+        Assert.Contains("[Y]", text, StringComparison.Ordinal);
+        Assert.Contains(Constants.Cli.ApprovalAccepted, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ToolRequestComDecisao_Negado_ConfirmaNegacao()
+    {
+        var (sink, output) = CreateSink(_ => false);
+
+        await sink.PublishAsync(
+            EventTypes.ToolRequest,
+            new ToolRequest("req-2", "edit_file", "{}", "Write", RequiresDecision: true));
+
+        Assert.Contains(Constants.Cli.ApprovalDenied, output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ToolRequestComDecisao_SemHandler_NegaPorPadrao()
+    {
+        var (sink, output) = CreateSink();
+
+        await sink.PublishAsync(
+            EventTypes.ToolRequest,
+            new ToolRequest("req-3", "edit_file", "{}", "Write", RequiresDecision: true));
+
+        Assert.Contains(Constants.Cli.ApprovalDenied, output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EventoDesconhecido_IgnoradoSemErro()
+    {
+        var (sink, output) = CreateSink();
+
+        await sink.PublishAsync("tipo_inexistente", new { Algo = 1 });
+
+        Assert.Equal(string.Empty, output.ToString());
+    }
+
+    [Fact]
+    public async Task PayloadTipoErrado_NaoLanca()
+    {
+        var (sink, output) = CreateSink();
+
+        // Tipo conhecido mas payload inválido: o guard try/catch descarta.
+        await sink.PublishAsync(EventTypes.StreamDelta, "texto solto");
+
+        Assert.Equal(string.Empty, output.ToString());
+    }
+}

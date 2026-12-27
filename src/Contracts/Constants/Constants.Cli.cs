@@ -27,7 +27,7 @@ public static partial class Constants
         public const string UsageHint = "use -h para ver a ajuda.";
         public const string MissingModelValue =
             "a opção -m exige um nome de modelo (ou 'list' para listar os modelos).";
-        public const string UnknownArgumentTemplate = "argumento desconhecido: {0}. {1}";
+        public const string UnknownArgumentTemplate = "argumento desconhecido: {0}.";
         public const string ConflictingActions =
             "combine apenas uma ação por execução (-m, -s, --migrate ou -h).";
 

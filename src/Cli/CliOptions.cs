@@ -44,6 +44,7 @@ public sealed record CliOptions(CliMode Mode, string? Model, string? UsageError)
             if (mode is not null && mode != candidate)
             {
                 error = Cst.Cli.ConflictingActions;
+                mode = CliMode.Error;
                 return;
             }
 
@@ -93,24 +94,10 @@ public sealed record CliOptions(CliMode Mode, string? Model, string? UsageError)
                     break;
 
                 default:
-                    if (arg.StartsWith('-') && arg.Length > 1)
-                    {
-                        error = string.Format(
-                            Cst.Cli.UnknownArgumentTemplate,
-                            arg,
-                            Cst.Cli.UsageHint);
-                        mode = CliMode.Error;
-                    }
-                    else
-                    {
-                        // Argumento posicional solto: a v1 não aceita prompts inline.
-                        error = string.Format(
-                            Cst.Cli.UnknownArgumentTemplate,
-                            arg,
-                            Cst.Cli.UsageHint);
-                        mode = CliMode.Error;
-                    }
-
+                    // Flag desconhecida ou argumento posicional solto: a v1
+                    // não aceita prompts inline.
+                    error = string.Format(Cst.Cli.UnknownArgumentTemplate, arg);
+                    mode = CliMode.Error;
                     break;
             }
 
