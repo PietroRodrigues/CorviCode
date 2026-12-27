@@ -2,23 +2,8 @@
   "version": "0.2.0",
   "configurations": [
     {
-      // TUI Terminal.Gui: Core, Ollama e interface no mesmo processo.
-      "name": "TUI (.NET in-process)",
-      "type": "coreclr",
-      "request": "launch",
-      "preLaunchTask": "build-debug",
-      "program": "${workspaceFolder}/artifacts/bin/Tui.TerminalGui/debug/CorviCode.Tui.dll",
-      "args": [],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "stopAtEntry": false,
-      "env": {
-        "PI_WORKSPACE": "${workspaceFolder}",
-        "PI_DEBUG": "1"
-      }
-    },
-    {
       // Launcher do harness: localiza e inicia o executável da TUI .NET.
+      // A config "TUI (.NET in-process)" volta quando src/Tui.TerminalGui for reconstruído.
       "name": "Supervisor (launcher + TUI)",
       "type": "coreclr",
       "request": "launch",
