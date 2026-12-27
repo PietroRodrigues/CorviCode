@@ -39,7 +39,11 @@ public class ConstantsTests
         ("tipo de protocolo", new Regex(@"""(prompt_submit|interrupt_turn|tool_decision|session_switch|session_clear|session_snapshot|stream_delta|tool_request|tool_result|context_metrics|error_event|user_cancel|invalid_message|unsupported_version|empty_prompt|unknown_command|tool_denied|tool_timeout|llm_failure|session_failure|internal)""")),
         ("processo ou arquivo", new Regex(@"""(ollama|bun|git|dotnet|serve|install|stdio|node_modules|global.json|package.json)""")),
         ("comando perigoso", new Regex(@"""(rm -rf|del /s|mkfs|diskpart|shutdown|taskkill /f|stop-process -force|reg delete)""")),
-        ("texto em português", new Regex(@"""[^""]*[\u00C0-\u00FF][^""]*"""))
+        ("texto em português", new Regex(@"""[^""]*[\u00C0-\u00FF][^""]*""")),
+        // RNF-03/BT-13: glifos de UI e cores hex só vivem em Constants/Theme
+        // (equivalente .NET do check-architecture.ts da TUI OpenTUI antiga).
+        ("glifo de UI", new Regex(@"[▏▎▌▶●×‹›✓✗⚙─—]")),
+        ("cor hex", new Regex("#[0-9A-Fa-f]{6}"))
     ];
 
     [Fact]
@@ -94,6 +98,12 @@ public class ConstantsTests
         Assert.Contains(Rules, rule =>
             rule.Name == "texto em português" &&
             rule.Pattern.IsMatch("\"Arquivo não encontrado\""));
+        Assert.Contains(Rules, rule =>
+            rule.Name == "glifo de UI" &&
+            rule.Pattern.IsMatch("\"▌\""));
+        Assert.Contains(Rules, rule =>
+            rule.Name == "cor hex" &&
+            rule.Pattern.IsMatch("\"#0A0A0A\""));
     }
 
     [Fact]

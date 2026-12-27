@@ -230,6 +230,30 @@ public static partial class Constants
         public const int ThinkingIntervalMilliseconds = 350;
     }
 
+    /// <summary>Glifos da TUI (contrato visual §3.2 do docs/BacklogTUI.md,
+    /// fonte: constants/visual.ts GLYPHS da OpenTUI).</summary>
+    // Motivação: ✓ ✗ ⚙ viram "?" em fontes monoespaçadas do Windows;
+    // check/cross/gear usam ASCII (+, x, *) de propósito.
+    public static class TuiGlyphs
+    {
+        public const string ThinBar = "▏";
+        public const string InputBar = "▎";
+        public const string UserBar = "▎";
+        public const string StreamCursor = "▌";
+        public const string Check = "+";
+        public const string Cross = "x";
+        public const string Gear = "*";
+        public const string Play = "▶";
+        public const string Dot = "●";
+        public const string EmDash = "—";
+        public const string Section = "─";
+        public const string Close = "×";
+        public const string Plus = "+";
+        public const string ChevronLeft = "‹";
+        public const string ChevronRight = "›";
+        public static readonly string[] ThinkingFrames = [".", "..", "..."];
+    }
+
     /// <summary>Textos do esqueleto mínimo da TUI (tarefa RNF-02).</summary>
     public static class TuiSkeleton
     {
