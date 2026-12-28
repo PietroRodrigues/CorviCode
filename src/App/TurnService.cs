@@ -35,6 +35,19 @@ public sealed class TurnService(
         await agent.RunTurnAsync(text, correlationId, sessionId, cancellationToken);
     }
 
+    /// <summary>
+    /// Inicializa a sessão (abertura/troca): publica ContextMetrics + snapshot —
+    /// é o que leva o status de "conectando…" a "pronto" no boot da TUI.
+    /// </summary>
+    public async Task InitializeAsync(
+        string sessionId,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        var agent = await agents.GetAsync(sessionId, cancellationToken);
+        await agent.InitializeAsync(cancellationToken, correlationId);
+    }
+
     public async Task CancelAsync(string? sessionId, CancellationToken cancellationToken) =>
         await agents.InterruptAsync(
             sessionId,
@@ -63,6 +76,10 @@ public sealed class TurnService(
     /// <summary>Resposta Y/N do usuário a uma ferramenta aguardando decisão.</summary>
     public void Decide(string toolRequestId, bool approved) =>
         tools.Decide(toolRequestId, approved);
+
+    /// <summary>Exclui a sessão do host (fechar aba de sessão real — RF-11).</summary>
+    public Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken) =>
+        agents.DeleteAsync(sessionId, cancellationToken);
 
     /// <summary>Lista dinâmica via /api/tags do servidor (sem catálogo hardcoded).</summary>
     public async Task<ModelListResultEvent> ListModelsAsync(

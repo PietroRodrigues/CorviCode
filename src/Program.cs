@@ -3,7 +3,7 @@
 // docs/BacklogTUI.md), Cli/REPL (--mini) e modos one-shot
 // (-m list, -s, --migrate, -h).
 using CorviCode.Cli;
-using CorviCode.Tui;
+using CorviCode.Tui.App;
 using Contracts.Constants;
 using Harness.Configuration;
 
