@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="Properties/AssemblyInfo.cs" />
     <Compile Include="App/**/*.cs" />
     <Compile Include="Cli/**/*.cs" />
     <Compile Include="Tui/**/*.cs" />

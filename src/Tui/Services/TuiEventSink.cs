@@ -81,7 +81,8 @@ public sealed class TuiEventSink : IEventSink
                             request.ToolRequestId,
                             request.Name,
                             request.Input,
-                            request.RequiresDecision)));
+                            request.RequiresDecision,
+                            request.Risk)));
                 break;
 
             case EventTypes.ToolResult when payload is ToolResult result:

@@ -16,11 +16,16 @@ public sealed record SessionInfo(
 public sealed record ContextUsage(int Used, int Limit, int Percent);
 
 /// <summary>Ferramenta aguardando decisão do usuário (tool_request).</summary>
+/// <param name="Risk">
+/// Risco real informado pelo Core (<c>ToolRisk.ToString()</c>: ReadOnly/Write/Shell) —
+/// BT-10: o rótulo de risco vem daqui, não de heurística sobre o nome.
+/// </param>
 public sealed record PendingToolRequest(
     string Id,
     string Name,
     string Input,
-    bool RequiresDecision);
+    bool RequiresDecision,
+    string Risk = "");
 
 public sealed record SessionState(
     IReadOnlyList<ChatMessage> Messages,

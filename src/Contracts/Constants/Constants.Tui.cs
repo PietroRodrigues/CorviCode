@@ -111,6 +111,18 @@ public static partial class Constants
         public const string ApprovalRiskReadOnly = "somente leitura";
         public const string ApprovalRiskWrite = "escrita";
         public const string ApprovalRiskShell = "comando";
+
+        // Rótulo de ambiente do StatusBar (BT-07): cwd · git: <branch> · ADM.
+        public const string AdminLabel = "ADM";
+        public const string UserLabel = "Usuário padrão";
+        public const string GitBranchLabel = "git: ";
+
+        // Ajuda dos comandos slash da TUI (RF-07). Os nomes dos comandos
+        // (/sair, /exit, /clear, /help) são o contrato compartilhado com a
+        // CLI: vivem em Constants.Cli (SlashSair/SlashExit/SlashClear/
+        // SlashHelp) e são reaproveitados pela TUI para não duplicar literais.
+        public const string SlashHelpText =
+            "/clear limpa o contexto · /sair encerra";
         public const string ApprovalHintTemplate = " · {0} aguardando aprovação (Y/N) ";
 
         public const string ModelParamInfoTemplate = "num_ctx: {0} · modelo padrão: {1}";
@@ -252,6 +264,14 @@ public static partial class Constants
         public const string ChevronLeft = "‹";
         public const string ChevronRight = "›";
         public static readonly string[] ThinkingFrames = [".", "..", "..."];
+    }
+
+    /// <summary>Nomes de risco das ferramentas (wire values do ToolRisk do Core).</summary>
+    public static class TuiRisk
+    {
+        public const string ReadOnly = "ReadOnly";
+        public const string Write = "Write";
+        public const string Shell = "Shell";
     }
 
     /// <summary>Textos do esqueleto mínimo da TUI (tarefa RNF-02).</summary>
