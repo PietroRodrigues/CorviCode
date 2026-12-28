@@ -32,7 +32,8 @@ public class FakeDriverSmokeTests
         // Padrão da referência (LayoutTests de a6574da): Begin + LayoutAndDraw
         // + End montam e desenham a hierarquia sem console real.
         var token = app.Begin(window);
+        Assert.NotNull(token);
         app.LayoutAndDraw(true);
-        app.End(token);
+        app.End(token!);
     }
 }

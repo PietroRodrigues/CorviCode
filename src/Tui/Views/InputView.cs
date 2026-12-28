@@ -13,8 +13,14 @@ namespace CorviCode.Tui.Views;
 
 public sealed class InputView : View
 {
+    // TextView é marcado obsoleto na v2 (sucedâneo: EditorView de tui-cs/Editor,
+    // uma dependência externa nova). Mantido por ora: o prompt usa a API estável
+    // do TextView da série 2.x, coberta por testes verdes; a migração é decisão
+    // adiada — BT-19 em docs/BacklogTUI.md.
+#pragma warning disable CS0618
     /// <summary>TextView com interceptação: o App consome teclas globais/menu.</summary>
     private sealed class PromptField : TextView
+#pragma warning restore CS0618
     {
         public event Func<Key, bool>? Intercept;
 
