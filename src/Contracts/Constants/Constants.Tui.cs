@@ -67,7 +67,7 @@ public static partial class Constants
         public const string ActiveMarker = "*";
         public const string TabClose = "x";
         public const string TabNew = "+";
-        public const string ChatEmptyTitle = "Pi";
+        public const string ChatEmptyTitle = "CorviCode";
         public const string ChatEmptySubtitle =
             "Assistente local · Ollama · digite abaixo para começar";
         public const string JumpLatest = "Ir para o fim";
