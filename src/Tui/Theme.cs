@@ -35,9 +35,10 @@ public static class Theme
     public static readonly Color Muted = Color.Gray;
     public static readonly Color Accent = Color.Yellow;
     // Decisão do product owner (2026-12-28): o verde de sucesso vira azul
-    // claro neon (Cyan brilhante, ANSI 96) — desvio consciente do contrato
-    // §3.1 do docs/BacklogTUI.md (que documenta o verde #34D399 da OpenTUI).
-    public static readonly Color Success = Color.Cyan;
+    // claro neon — BrightCyan (ANSI 96), não o Cyan padrão (ANSI 36, ciano
+    // médio): desvio consciente do contrato §3.1 do docs/BacklogTUI.md (que
+    // documenta o verde #34D399 da OpenTUI).
+    public static readonly Color Success = Color.BrightCyan;
     public static readonly Color Error = Color.Red;
 
     public static Scheme Dark { get; private set; } = null!;
