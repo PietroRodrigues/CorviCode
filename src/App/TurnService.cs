@@ -1,16 +1,19 @@
-// Serviço fino entre a CLI e o Core: turnos, modelos e decisões de ferramenta
-// passam pelo mesmo SessionOrchestratorRegistry/ToolExecutionCoordinator do host.
-// Origem: adaptador in-process UI->Core (mesma superfície do AgentTurnService da TUI).
-// Finalidade: API assíncrona para o REPL; eventos chegam pelo CliEventSink.
+// Serviço fino compartilhado entre as frentes (Cli/Tui) e o Core: turnos,
+// modelos e decisões de ferramenta passam pelo mesmo
+// SessionOrchestratorRegistry/ToolExecutionCoordinator do host.
+// Origem: extração D2 do CliTurnService (docs/BacklogTUI.md); superfície igual
+// ao AgentTurnService da TUI de referência (a6574da).
+// Finalidade: API assíncrona única UI->Core; eventos chegam pelos sinks de cada
+// frente (CliEventSink no console; TuiEventSink no estado da TUI).
 using Contracts.Protocol;
 using Core.Abstractions;
 using Core.Engine;
 using Infrastructure.Llm;
 using Cst = Contracts.Constants.Constants;
 
-namespace CorviCode.Cli;
+namespace CorviCode.App;
 
-public sealed class CliTurnService(
+public sealed class TurnService(
     SessionOrchestratorRegistry agents,
     ToolExecutionCoordinator tools,
     OllamaModelCatalog catalog)

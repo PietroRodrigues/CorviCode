@@ -13,8 +13,96 @@ public class CliEventSinkTests
         Func<ToolRequest, bool>? approval = null)
     {
         var output = new StringBuilder();
-        var sink = new CliEventSink(new StringWriter(output)) { ApprovalHandler = approval };
+        var sink = new CliEventSink(new StringWriter(output))
+        {
+            ApprovalHandler = approval,
+
+            // Sem quadros de timer durante os testes de rótulo/rota: a
+            // animação tem teste próprio (SyncTextWriter + polling). Evita a
+            // corrida entre o timer de 350 ms e a leitura não sincronizada.
+            ThinkingIntervalMilliseconds = 10_000
+        };
         return (sink, output);
+    }
+
+    /// <summary>Writer com lock próprio: leitura segura enquanto o timer escreve.</summary>
+    private sealed class SyncTextWriter : TextWriter
+    {
+        private readonly StringBuilder _sb = new();
+        private readonly object _gate = new();
+
+        public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
+
+        public override void Write(string? value)
+        {
+            lock (_gate)
+            {
+                _sb.Append(value);
+            }
+        }
+
+        // Em .NET 10, TextWriter.Write(char)/Write(ReadOnlySpan<char>) NÃO
+        // passam pelo override de Write(string?): sem estes, o '\r' da
+        // animação seria perdido e a asserção falharia.
+        public override void Write(char value)
+        {
+            lock (_gate)
+            {
+                _sb.Append(value);
+            }
+        }
+
+        public override void Write(ReadOnlySpan<char> buffer)
+        {
+            lock (_gate)
+            {
+                _sb.Append(buffer);
+            }
+        }
+
+        public override void WriteLine(string? value)
+        {
+            lock (_gate)
+            {
+                _sb.AppendLine(value);
+            }
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public bool Contains(string value)
+        {
+            lock (_gate)
+            {
+                return _sb.ToString().Contains(value, StringComparison.Ordinal);
+            }
+        }
+
+        public string Snapshot()
+        {
+            lock (_gate)
+            {
+                return _sb.ToString();
+            }
+        }
+    }
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return true;
+            }
+
+            await Task.Delay(20);
+        }
+
+        return condition();
     }
 
     [Fact]
@@ -166,20 +254,22 @@ public class CliEventSinkTests
     [Fact]
     public async Task BeginTurn_AnimacaoPensando_EApagadaNoPrimeiroDelta()
     {
-        var (sink, output) = CreateSink();
+        var writer = new SyncTextWriter();
+        var sink = new CliEventSink(writer) { ThinkingIntervalMilliseconds = 40 };
         sink.BeginTurn("m");
 
-        // Sem deltas: a animação escreve quadros "pensando" com \r.
-        await Task.Delay(Constants.Cli.ThinkingIntervalMs * 2 + 60);
-        var during = output.ToString();
-        Assert.Contains("pensando", during, StringComparison.Ordinal);
-        Assert.Contains('\r', during);
+        // Polling com deadline: robusto sob carga (sem janela de tempo fixa).
+        var showed = await WaitUntilAsync(
+            () => writer.Contains("pensando"),
+            TimeSpan.FromSeconds(2));
+
+        Assert.True(showed, "a animação deveria escrever um quadro 'pensando'.");
+        Assert.Contains('\r', writer.Snapshot());
 
         await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("resposta"));
-        var after = output.ToString();
 
         // O quadro é apagado (espaços + \r) antes do texto visível.
-        Assert.EndsWith("resposta", after, StringComparison.Ordinal);
+        Assert.EndsWith("resposta", writer.Snapshot(), StringComparison.Ordinal);
         sink.EndTurn();
     }
 

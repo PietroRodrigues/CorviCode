@@ -18,7 +18,7 @@ public class StructureTests
             "src/Program.cs",
             "src/Cli/CliOptions.cs",
             "src/Cli/CliFormatter.cs",
-            "src/Cli/CliTurnService.cs",
+            "src/App/TurnService.cs",
             "src/Cli/CliEventSink.cs",
             "src/Cli/CliRepl.cs",
             "src/Cli/CliApplication.cs",

@@ -1,4 +1,4 @@
-// Composição e despacho da CLI: monta o host in-process (mesmas extensões de
+﻿// Composição e despacho da CLI: monta o host in-process (mesmas extensões de
 // DI do harness) e executa o modo pedido pelas opções.
 // Origem: pontos de entrada das frentes de interface do CorviCode.
 // Finalidade: único lugar que conhece HostConfigurationLoader/DI; REPL e
@@ -6,6 +6,7 @@
 using Contracts.Protocol;
 using Core.Abstractions;
 using Core.Engine;
+using CorviCode.App;
 using Harness.Configuration;
 using Harness.DependencyInjection;
 using Infrastructure.Llm;
@@ -81,7 +82,7 @@ public static class CliApplication
     private static int RunListModels()
     {
         using var host = BuildHost(out _);
-        var turns = host.Services.GetRequiredService<CliTurnService>();
+        var turns = host.Services.GetRequiredService<TurnService>();
         try
         {
             var result = turns.ListModelsAsync(null, CancellationToken.None)
@@ -116,7 +117,7 @@ public static class CliApplication
         };
         using var host = BuildHost(out var configuration, sink);
 
-        var turns = host.Services.GetRequiredService<CliTurnService>();
+        var turns = host.Services.GetRequiredService<TurnService>();
 
         // Aprovação de ferramentas: leitura de tecla no console; sem console
         // interativo (stdin redirecionado), negar é o padrão seguro.
@@ -154,7 +155,7 @@ public static class CliApplication
         return ExitCodes.Success;
     }
 
-    private static bool ReadApproval(ToolRequest request, CliTurnService turns)
+    private static bool ReadApproval(ToolRequest request, TurnService turns)
     {
         if (Console.IsInputRedirected)
         {
@@ -204,7 +205,7 @@ public static class CliApplication
 
         // Registry de sessões e adaptador in-process da CLI.
         builder.Services.AddSingleton<SessionOrchestratorRegistry>();
-        builder.Services.AddSingleton<CliTurnService>();
+        builder.Services.AddSingleton<TurnService>();
 
         return builder.Build();
     }

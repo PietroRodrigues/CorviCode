@@ -1,15 +1,16 @@
-// Loop interativo (REPL) da CLI: lê linhas do stdin, executa slash commands
+﻿// Loop interativo (REPL) da CLI: lê linhas do stdin, executa slash commands
 // e turnos do agente, com cancelamento por Ctrl+C.
 // Origem: superfície de REPL do programa corvi.
 // Finalidade: orquestrar a conversa no terminal; o estado vive no Core
 // (SessionOrchestratorRegistry) e a renderização no CliEventSink.
+using CorviCode.App;
 using Contracts.Protocol;
 using Cst = Contracts.Constants.Constants;
 
 namespace CorviCode.Cli;
 
 public sealed class CliRepl(
-    CliTurnService turns,
+    TurnService turns,
     CliEventSink sink,
     TextReader input,
     TextWriter output)

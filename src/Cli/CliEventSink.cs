@@ -1,4 +1,4 @@
-// Sink de eventos da CLI: recebe as publicações do orquestrador (IEventSink)
+﻿// Sink de eventos da CLI: recebe as publicações do orquestrador (IEventSink)
 // e as renderiza no console. Sink único do processo: tudo é in-process.
 // Origem: mapeamento de EventTypes/payloads de Contracts.Protocol.
 // Finalidade: ponte unidirecional Core -> terminal; falhas nunca sobem.
@@ -37,6 +37,12 @@ public sealed class CliEventSink : IEventSink
     public bool AnimateThinking { get; set; } = true;
 
     /// <summary>
+    /// Intervalo entre quadros da animação (injetável para testes; o padrão
+    /// vem de Constants.Cli.ThinkingIntervalMs).
+    /// </summary>
+    public int ThinkingIntervalMilliseconds { get; set; } = Cst.Cli.ThinkingIntervalMs;
+
+    /// <summary>
     /// Abre um turno: guarda o modelo ativo (para o rótulo do assistente)
     /// e inicia a animação "pensando..." até o primeiro output visível.
     /// </summary>
@@ -53,8 +59,8 @@ public sealed class CliEventSink : IEventSink
                 _thinkingTimer = new Timer(
                     _ => WriteThinkingFrame(),
                     null,
-                    Cst.Cli.ThinkingIntervalMs,
-                    Cst.Cli.ThinkingIntervalMs);
+                    ThinkingIntervalMilliseconds,
+                    ThinkingIntervalMilliseconds);
             }
         }
     }
@@ -112,7 +118,7 @@ public sealed class CliEventSink : IEventSink
                 break;
 
             // SessionSnapshot/ContextMetrics/ModelSwitched: cobertos pelas
-            // chamadas diretas do CliTurnService ou irrelevantes na v1.
+            // chamadas diretas do TurnService ou irrelevantes na v1.
         }
     }
 
