@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/PietroRodrigues/CorviCode/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PietroRodrigues/CorviCode/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/github/v/release/PietroRodrigues/CorviCode?color=3FB950&label=Última%20versão)](https://github.com/PietroRodrigues/CorviCode/releases/latest)
 
-**Status: em desenvolvimento ativo.** O núcleo de execução, a CLI de terminal, as ferramentas locais, a persistência de sessões e a pipeline de validação estão implementados. Recursos e contratos ainda podem evoluir; este README e `Contracts` descrevem o comportamento implementado no repositório.
+**Status: em desenvolvimento ativo.** O núcleo de execução, a TUI e a CLI de terminal, as ferramentas locais, a persistência de sessões e a pipeline de validação estão implementados. Recursos e contratos ainda podem evoluir; este README e `Contracts` descrevem o comportamento implementado no repositório.
 
-O CorviCode é um *harness* — ambiente de execução controlado — para um assistente de IA no terminal. A interface atual é a **CLI `corvi`** (`src/Cli`): um REPL interativo com o Core **no mesmo processo**. A TUI rica (Terminal.Gui) está planejada para um retorno futuro guiado por `docs/BacklogTUI.md`; não há mais protocolo NDJSON nem serviço local — a comunicação interface↔núcleo é in-process.
+O CorviCode é um *harness* — ambiente de execução controlado — para um assistente de IA no terminal. A interface padrão é a **TUI `corvi`** (`src/Tui/`, Terminal.Gui v2): turnos em streaming, abas, menu `/`, aprovação de ferramentas e doctor. `corvi --mini` abre o **REPL** (`src/Cli/`). Sem terminal interativo (pipe/CI), a TUI cai automaticamente para o REPL. Não há protocolo NDJSON nem serviço local — a comunicação interface↔núcleo é in-process (decisões D1/D2 em `docs/BacklogTUI.md`).
 
 Hoje o único provider implementado é o **Ollama local**. A arquitetura foi preparada para receber outros providers, inclusive remotos com chave de API, mas isso ainda é evolução planejada — não é comportamento atual. Não há telemetria externa: diagnósticos e eventos ficam em arquivos locais em `artifacts/debug/`.
 
@@ -40,22 +40,24 @@ Ele não é uma versão final de produto. Partes já estão estáveis e cobertas
 As dependências apontam sempre para a camada interna:
 
 ```text
-Cli ──> Infrastructure ──> Core ──> Contracts
+Cli / Tui ──> App (TurnService) ──> Infrastructure ──> Core ──> Contracts
 ```
 
 | Camada | Responsabilidade |
 |---|---|
-| `src/Cli` | Interface de terminal (REPL `corvi`): parsing puro, render puro, adaptador UI→Core e sink de eventos Core→console. |
+| `src/Tui` | Interface padrão (`corvi`): views Terminal.Gui v2, estado puro, `TuiEventSink` e orquestração (`TuiApplication`). |
+| `src/Cli` | Interface alternativa (REPL `corvi --mini`): parsing puro, render puro, adaptador UI→Core e sink de eventos Core→console. |
+| `src/App` | `TurnService` compartilhado pelas duas frentes (decisão D2). |
 | `CorviCode` (exe `corvi`) | Composition root, configuração, logging e ponto único de entrada (`Program.cs`). |
 | `Infrastructure` | Ollama, ferramentas e persistência de sessões (transcript JSONL + metadados). |
 | `Core` | Orçamento de contexto, orquestrador e políticas. Não conhece HTTP, disco, host ou terminal. |
 | `Contracts` | Tipos de eventos, snapshot, metadados e constantes compartilhadas. É o único vocabulário comum. |
 
-A fronteira entre interface e núcleo é o adaptador in-process (`CliTurnService` + `CliEventSink`): comandos entram como chamadas de serviço e eventos chegam por `IEventSink`, sem serialização.
+A fronteira entre interface e núcleo é o adaptador in-process (`TurnService` compartilhado + `CliEventSink`/`TuiEventSink`): comandos entram como chamadas de serviço e eventos chegam por `IEventSink`, sem serialização.
 
 ### O que ficou do fluxo antigo (limpeza)
 
-A TUI em Bun/OpenTUI, a TUI em Terminal.Gui (em reconstrução guiada por `docs/BacklogTUI.md`), a coordenação de dois processos e todo o transporte NDJSON foram removidos. O que permanece é apenas o necessário para o fluxo in-process e para o empacotamento:
+A TUI em Bun/OpenTUI, a primeira TUI em Terminal.Gui, a coordenação de dois processos e todo o transporte NDJSON foram removidos. A TUI atual (`src/Tui/`, Terminal.Gui v2) foi reconstruída sobre a mesma composição in-process, guiada por `docs/BacklogTUI.md`. O que permanece é apenas o necessário para o fluxo in-process e para o empacotamento:
 
 | Componente | Situação | Motivo |
 |---|---|---|
@@ -63,13 +65,13 @@ A TUI em Bun/OpenTUI, a TUI em Terminal.Gui (em reconstrução guiada por `docs/
 | `src/Server/` (`LocalHostServer`, `ClientConnection`, `ClientEventSink`, `HostEndpoint`) | Removido | O serviço local em loopback e o modo `--serve` foram eliminados; não há clientes externos. |
 | `Process/PiRuntime`, `Process/TuiProcessSupervisor`, `Process/ProcessJob` | Removidos | A coordenação de dois processos (launcher → interface filha) morreu; `Program.cs` é o ponto único de entrada. `Process/GitBranchReader` permanece. |
 | `--serve` / `--bridge stdio` | Removidos | Modos de compatibilidade extintos; `--migrate` virou flag da CLI. |
-| `src/Tui.TerminalGui` | Removido (em reconstrução) | A TUI rica será reconstruída do zero sobre a mesma composição in-process; o guia de paridade está em `docs/BacklogTUI.md`. |
+| `src/Tui.TerminalGui` | Removido | Substituído por `src/Tui/` (Terminal.Gui v2 — reconstrução concluída, guia de paridade em `docs/BacklogTUI.md`). |
 | `corvi-service.cmd` / `corvi-attach.cmd` | Removidos | Eram artefatos da coordenação de dois processos; o empacotamento só gera `corvi.cmd`. |
 
 ### Decisões técnicas e trade-offs
 
 - **C#/.NET no Core:** concentra orquestração, ferramentas, persistência e integração local em um runtime tipado e testável.
-- **CLI como módulo, não como projeto separado:** `src/Cli` compila no mesmo assembly do composition root (`corvi.exe`); um sistema, um executável, um `Program.cs`. A TUI futura (Terminal.Gui) será mais um módulo despachado pelo mesmo entry point ou um exe sobre a mesma composição — decisão adiada.
+- **Frentes como módulos, não como projetos separados:** `src/Cli` e `src/Tui` compilam no mesmo assembly do composition root (`corvi.exe`); um sistema, um executável, um `Program.cs`. O dispatch é a decisão D1: `corvi` = TUI (padrão), `--mini` = REPL, fallback automático para o REPL sem terminal interativo.
 - **Estado e render puros:** parsing (`CliOptions`) e formatação (`CliFormatter`) não tocam I/O; são testáveis sem console.
 - **Sem protocolo externo:** o transporte NDJSON v1 (Bridge/Server, `--serve`, `--bridge stdio`) foi removido; tudo é uma linguagem (C#) e um processo. Contratos de eventos permanecem em `Contracts` como vocabulário interno Core↔interface.
 - **Ollama local como provider atual:** permite executar modelos no próprio computador e manter as interações locais. Outros providers são uma possibilidade arquitetural, não uma funcionalidade implementada.
@@ -81,7 +83,7 @@ Tudo passa pelo mesmo executável (`corvi`); o modo é escolhido pelas flags (de
 
 | Modo | Comando | Uso |
 |---|---|---|
-| **TUI** (padrão) | `corvi` | Interface rica em Terminal.Gui (módulo `src/Tui/`, em reconstrução — esqueleto mínimo). Sem terminal interativo (pipe/CI), cai automaticamente para o REPL. |
+| **TUI** (padrão) | `corvi` | Interface rica em Terminal.Gui v2 (módulo `src/Tui/`): turnos em streaming, abas, menu `/`, aprovação de ferramentas, doctor. Sem terminal interativo (pipe/CI), cai automaticamente para o REPL. |
 | **REPL** | `corvi --mini` | Conversa interativa de texto com o Core no mesmo processo (módulo `src/Cli/`). |
 | **Modelo inicial** | `corvi -m <modelo>` | Inicia na frente padrão (TUI ou `--mini`) com o modelo escolhido. |
 | **Listar modelos** | `corvi -m list` | Lista os modelos do Ollama e encerra. |
@@ -95,8 +97,8 @@ Tudo passa pelo mesmo executável (`corvi`); o modo é escolhido pelas flags (de
 
 1. `Program.cs` parseia os argumentos (`CliOptions`) e despacha: `Tui` → `TuiApplication.Run()` (módulo `src/Tui/`); demais → `CliApplication.Run`.
 2. A frente interativa compõe o host in-process (Core + Ollama + ferramentas) via `HostConfigurationLoader` + extensões de DI; o Ollama sobe em background (best-effort).
-3. O REPL executa turnos via `CliTurnService` (`SessionOrchestratorRegistry`) e renderiza eventos via `CliEventSink` (`IEventSink`); a TUI usará o mesmo padrão (serviço compartilhado — decisão D2).
-4. Ao sair (`/sair`, EOF no stdin ou Ctrl+C ocioso na frente mini; Esc na TUI), o processo encerra; o Ollama iniciado por ele para apenas com `OLLAMA_STOP_ON_EXIT=1` (padrão: continua aberto entre execuções).
+3. As duas frentes executam turnos pelo `TurnService` compartilhado (`src/App/`, decisão D2) e renderizam eventos por sinks dedicados (`CliEventSink`/`TuiEventSink`, `IEventSink`).
+4. Ao sair (`/sair` ou `/exit`; EOF no stdin ou Ctrl+C ocioso na frente mini), o processo encerra; o Ollama iniciado por ele para apenas com `OLLAMA_STOP_ON_EXIT=1` (padrão: continua aberto entre execuções).
 
 ## Como o projeto está sendo construído
 
@@ -105,7 +107,7 @@ O desenvolvimento é incremental e orientado por requisitos e critérios de acei
 - cada entrega é pequena, implementada com testes e validada antes de ser integrada;
 - números, textos e nomes compartilhados ficam em `Contracts/Constants`, para evitar valores duplicados;
 - **guardrails** impedem deriva da arquitetura: `tests/Host.Tests/StructureTests.cs` (árvore e fronteiras) e `tests/Core.Tests/ConstantsTests.cs` (literais fora de `Constants`);
-- a CI reproduz a validação local: build .NET, testes .NET, smoke test do serviço e empacotamento.
+- a CI reproduz a validação local: build .NET, testes .NET e empacotamento com smoke test.
 
 Fluxo recomendado para quem entra no projeto: escolher um item do backlog local → entender a camada afetada → implementar com teste → rodar os comandos de [Verificação](#verificação) → atualizar o status do item → commit.
 
@@ -119,9 +121,11 @@ CorviCode/
 │   ├── Contracts/            eventos, snapshot, metadados e constantes
 │   ├── Core/                 abstrações, orquestrador, budget e políticas
 │   ├── Infrastructure/       Ollama, ferramentas e persistência (transcript + metadados)
- │   ├── Cli/                  CLI corvi: REPL, parsing, render e ponte in-process
+ │   ├── Cli/                  REPL corvi (--mini): parsing, render e ponte in-process
+ │   ├── Tui/                  TUI padrão (Terminal.Gui v2): views, estado e sink
+ │   ├── App/                  TurnService compartilhado (REPL + TUI)
  │   ├── CorviCode.csproj            projeto do executável corvi
- │   ├── Program.cs               composition root (único entry point; despacha para Cli)
+ │   ├── Program.cs               composition root (único entry point; despacha Tui padrão / REPL --mini)
 │   ├── appsettings.json         configuração padrão do host
 │   ├── Configuration/           carga de configuração e .env
 │   ├── DependencyInjection/     registro de serviços
@@ -206,27 +210,28 @@ dotnet run --project src/CorviCode.csproj -- -m list   # lista os modelos do Oll
 
 ## Como funciona em execução
 
-`	ext
-dotnet run --project src/CorviCode.csproj        (ou corvi.exe / corvi.cmd)
-  └─> Program.cs -> CliOptions.Parse -> CliApplication.Run
-        ├─> REPL: CliTurnService -> SessionOrchestratorRegistry + ToolExecutionCoordinator (Core)
-        ├─> eventos: CliEventSink (IEventSink) -> console (streaming, aprovação Y/N)
+```text
+corvi (ou dotnet run --project src/CorviCode.csproj)
+  └─> Program.cs -> CliOptions.Parse -> dispatch (decisão D1)
+        ├─> TUI (padrão): TuiApplication -> TurnService compartilhado (src/App)
+        ├─> REPL (--mini): CliApplication -> TurnService compartilhado (src/App)
+        ├─> eventos: TuiEventSink / CliEventSink (IEventSink) -> Terminal.Gui / console
         ├─> OllamaBootstrapper (provedor local, em background)
         └─> one-shot: -m list / -s / --migrate / -h
-`
+```
 
-- Sem flags, a CLI abre o REPL interativo.
+- Sem flags, `corvi` abre a TUI; sem terminal interativo, cai para o REPL.
 - Com --migrate, executa as migrações SQLite e encerra.
 - O stdout é reservado à interface; logs e diagnósticos vão para arquivos.
 - O bootstrap reaproveita um Ollama já aberto e só inicia ollama serve quando não há instância respondendo (OLLAMA_AUTO_START=1).
 - Eventos de um mesmo correlationId chegam em ordem; turnos diferentes podem intercalar, mas o agente executa um por vez.
 ## Depuração no VS Code
 
-A configuração em .vscode/launch.json é **CLI (corvi)**, com console: integratedTerminal:
+A configuração em .vscode/launch.json é **corvi (TUI)**, com console: integratedTerminal:
 
 | Configuração (F5) | O que abre |
 |---|---|
-| **CLI (corvi)** | Depura o REPL e o Core no mesmo processo. |
+| **corvi (TUI)** | Depura a TUI (padrão do `corvi`) e o Core no mesmo processo; sem TTY, abre o REPL. |
 
 - O preLaunchTask (uild-debug) encerra processos de depuração anteriores e compila a solution em Debug.
 - Logs continuam em rtifacts/debug/.
@@ -254,15 +259,37 @@ formato dos transcripts.
 
 ## Controles
 
+### TUI (padrão)
+
 | Comando | Ação |
 |---|---|
-| /sair ou /exit | Encerra a CLI. |
+| /sair ou /exit | Encerra a TUI. |
+| / | Abre o menu de comandos (digite para filtrar). |
+| /model ou /model <nome ou número> | Lista/troca o modelo ativo. |
+| /clear | Limpa o contexto da conversa. |
+| Y / N / Esc | Aprova ou nega uma ferramenta sensível (precedência absoluta). |
+| Esc | Cancela o turno em geração. |
+| Ctrl+C | Copia a seleção; sem seleção, cancela o turno; nunca encerra. |
+| Ctrl+T / Ctrl+W | Nova aba / fecha a aba ativa. |
+| Alt+1..9 · Ctrl+PgUp · Ctrl+PgDn | Ativa ou cicla as abas. |
+| Ctrl+O | Picker de sessões salvas. |
+| Ctrl+Y | Copia o ID da sessão ativa. |
+| Ctrl+V · Ctrl+P · Ctrl+L | Colar · focar o prompt · limpar contexto. |
+| PgUp / PgDn · Ctrl+End | Rola o histórico. |
+
+O mapa completo de teclado da TUI está em `docs/BacklogTUI.md` (local, ignorado pelo Git).
+
+### REPL (`--mini`)
+
+| Comando | Ação |
+|---|---|
+| /sair ou /exit | Encerra o REPL. |
 | /help | Mostra os comandos do REPL. |
 | /model | Lista os modelos instalados. |
 | /model <nome ou número> | Troca o modelo ativo. |
 | /clear | Limpa o contexto da conversa. |
 | Ctrl+C (turno ativo) | Cancela o turno em geração. |
-| Ctrl+C (ocioso) ou EOF no stdin | Encerra a CLI. |
+| Ctrl+C (ocioso) ou EOF no stdin | Encerra o REPL. |
 | Y / N / Esc | Aprova ou nega uma ferramenta sensível. Negar é o padrão. |
 ## Ferramentas e segurança
 

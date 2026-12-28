@@ -1,6 +1,6 @@
 ﻿# CorviCode — primeiros passos
 
-Este pacote contém a CLI corvi em .NET self-contained (Core no mesmo processo). **Você não precisa instalar .NET.**
+Este pacote contém o CorviCode em .NET self-contained (TUI + REPL no mesmo processo). **Você não precisa instalar .NET.**
 
 Você ainda precisa ter o **Ollama** instalado no computador, porque é ele que executa o modelo de IA. O CorviCode não instala o Ollama.
 
@@ -44,24 +44,30 @@ PI_MODEL=qwen3-6b-iq2-local
 | Comando | Ação |
 |---|---|
 | `/sair` ou `/exit` | Encerra o CorviCode. |
+| `/` | Abre o menu de comandos da TUI. |
 | `/model` | Lista os modelos instalados. |
 | `/model <nome ou número>` | Troca o modelo ativo. |
 | `/clear` | Limpa o contexto da conversa. |
-| `Ctrl+C` | Cancela o turno em geração; ocioso, encerra o programa. |
 | `Y` / `N` / `Esc` | Aprova ou nega uma ferramenta sensível. |
+| `Esc` | Cancela o turno em geração. |
+| `Ctrl+C` | Copia a seleção; cancela o turno; nunca encerra (use `/sair`). |
+| `Ctrl+T` / `Ctrl+W` | Nova aba / fecha a aba ativa. |
+| `Ctrl+O` | Abre as sessões salvas. |
+
+No REPL (`corvi --mini`), `Ctrl+C` ocioso encerra o programa.
 
 Conversas ficam em `.corvicode/sessions/` dentro do diretório de trabalho (`PI_WORKSPACE`). Logs de diagnóstico ficam em `artifacts/debug/`.
 
 ## Se algo aparecer estranho ao abrir
 
-Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi — Assistente local**, o pacote pode estar desatualizado. Baixe a versão mais recente da página de releases e substitua a pasta (zip portátil) ou execute o instalador novamente.
+Se você ver uma tela com texto de erro (stack trace) em vez da tela inicial do **CorviCode**, o pacote pode estar desatualizado. Baixe a versão mais recente da página de releases e substitua a pasta (zip portátil) ou execute o instalador novamente.
 
 ## Pasta da instalação ou extração
 
 ```text
-%LOCALAPPDATA%\CorviCode\
-├── corvi.cmd              launcher padrão (CLI + Core no mesmo processo)
-├── backend\              CLI corvi .NET self-contained (Core embutido)
+%LOCALAPPDATA%\Programs\CorviCode\
+├── corvi.cmd              launcher padrão (TUI/REPL + Core no mesmo processo)
+├── backend\              CorviCode .NET self-contained (Core embutido)
 
 ├── .env.example          modelo de configuração
 ├── README.md             documentação do projeto
@@ -72,7 +78,7 @@ Se você ver uma tela com texto de erro (stack trace) em vez do título **Pi —
 
 | Script | Uso |
 |---|---|
-| `corvi.cmd` | Padrão: abre a CLI (REPL) com o Core no mesmo processo. |
+| `corvi.cmd` | Padrão: abre a TUI (Terminal.Gui); sem terminal interativo, cai para o REPL. |
 
 Para desinstalar o instalador, use **Adicionar ou remover programas** no Windows. No zip portátil, basta apagar a pasta extraída. Os logs gerados em `artifacts/` são removidos junto.
 

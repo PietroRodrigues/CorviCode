@@ -2,9 +2,9 @@
   "version": "0.2.0",
   "configurations": [
     {
-      // CLI corvi: REPL interativo com o Core no mesmo processo.
-      // A config da TUI volta quando src/Tui.TerminalGui for reconstruído.
-      "name": "CLI (corvi)",
+      // CorviCode: sem args abre a TUI (Terminal.Gui v2, padrão do corvi);
+      // sem terminal interativo, cai para o REPL. Core no mesmo processo.
+      "name": "corvi (TUI)",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build-debug",
