@@ -34,6 +34,19 @@ public sealed record SystemAction(string Message) : SessionAction;
 /// <summary>Snapshot publicado pelo orquestrador (abertura/troca/fim de turno).</summary>
 public sealed record SnapshotAction(SessionSnapshot Snapshot) : SessionAction;
 
+/// <summary>
+/// Semeadura de informações reais da sessão (modelo/agente) ao criar a aba,
+/// antes do primeiro snapshot chegar: um store novo começa com "…" e daria a
+/// impressão de desconexão no hint do prompt (FIX_TUI: a informação exibida
+/// deve ser real desde a abertura da aba).
+/// </summary>
+public sealed record SessionInfoAction(
+    string SessionId,
+    string Model,
+    string Agent,
+    string Cwd = "",
+    string Branch = "") : SessionAction;
+
 /// <summary>Métrica de contexto (context_metrics): usado/limite/percentual.</summary>
 public sealed record ContextAction(int Used, int Limit, double Percent) : SessionAction;
 

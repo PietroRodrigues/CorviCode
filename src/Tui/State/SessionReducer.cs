@@ -22,6 +22,15 @@ public static class SessionReducer
             Messages = [.. state.Messages, NewMessage(ChatRole.System, system.Message)]
         },
         SnapshotAction snapshot => ApplySnapshot(state, snapshot),
+        SessionInfoAction info => state with
+        {
+            Session = new SessionInfo(
+                info.Model,
+                info.Agent,
+                info.SessionId,
+                string.IsNullOrWhiteSpace(info.Cwd) ? state.Session.Cwd : info.Cwd,
+                string.IsNullOrWhiteSpace(info.Branch) ? state.Session.Branch : info.Branch)
+        },
         ContextAction context => state with
         {
             Context = new ContextUsage(
@@ -206,7 +215,8 @@ public static class SessionReducer
             Messages = messages,
             Session = session,
             Context = context,
-            Status = idle ? Cst.TuiStatus.Ready : state.Status
+            Status = idle ? Cst.TuiStatus.Ready : state.Status,
+            Initialized = true
         };
     }
 

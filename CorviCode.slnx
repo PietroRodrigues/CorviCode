@@ -9,5 +9,6 @@
     <Project Path="tests/Host.Tests/Host.Tests.csproj" />
     <Project Path="tests/Core.Tests/Core.Tests.csproj" />
     <Project Path="tests/Infrastructure.Tests/Infrastructure.Tests.csproj" />
+    <Project Path="tests/Tui.Bench/Tui.Bench.csproj" />
   </Folder>
 </Solution>

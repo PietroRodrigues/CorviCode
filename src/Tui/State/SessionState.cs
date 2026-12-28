@@ -37,7 +37,11 @@ public sealed record SessionState(
     IReadOnlyList<string> Cancelled,
     PendingToolRequest? PendingToolRequest,
     long? TurnStartedAtTicks = null,
-    int? TurnStartTokens = null)
+    int? TurnStartTokens = null,
+    // Verdadeiro quando o primeiro snapshot do orquestrador já foi aplicado:
+    // a sessão está carregada e reativar a aba não deve reexibir
+    // "carregando sessão…" (FIX_TUI: o status reflete o estado real).
+    bool Initialized = false)
 {
     public static SessionState Initial { get; } = new(
         [],

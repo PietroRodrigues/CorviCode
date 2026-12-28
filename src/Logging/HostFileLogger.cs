@@ -35,7 +35,23 @@ internal sealed class HostFileLogger(string path, string category, object gate) 
 
         lock (gate)
         {
-            File.AppendAllText(path, line + Environment.NewLine);
+            try
+            {
+                // O diretório pode não existir em instalação limpa: garantir
+                // aqui evita DirectoryNotFoundException a cada log.
+                var directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                File.AppendAllText(path, line + Environment.NewLine);
+            }
+            catch (Exception)
+            {
+                // Log é best-effort: arquivo travado, disco cheio ou caminho
+                // sem permissão não podem derrubar o host.
+            }
         }
     }
 }

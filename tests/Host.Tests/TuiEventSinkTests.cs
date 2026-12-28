@@ -235,4 +235,87 @@ public class TuiEventSinkTests
 
         Assert.EndsWith("lazy", store.Messages[^1].Text, StringComparison.Ordinal);
     }
+
+    // ------------------------------------------------- diagnóstico (FIX_TUI)
+
+    [Fact]
+    public async Task StreamDelta_TraceUnicoDaPrimeiraChegadaAteFinal()
+    {
+        var (sink, store) = CreateSink();
+        StartTurn(store, "c1");
+        var lines = new List<string>();
+        sink.Trace = lines.Add;
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("a"), "c1");
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("b"), "c1");
+        await sink.PublishAsync(
+            EventTypes.StreamDelta,
+            new StreamDelta(string.Empty, Final: true),
+            "c1");
+
+        Assert.Contains(lines, line => line.Contains("sink-first-delta", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("sink-final", StringComparison.Ordinal));
+        Assert.Single(lines, line => line.Contains("sink-first-delta", StringComparison.Ordinal));
+
+        // Novo turno com o mesmo id: a marcação foi removida no final anterior.
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("c"), "c1");
+        Assert.Equal(
+            2,
+            lines.Count(line => line.Contains("sink-first-delta", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ErrorEventEToolRequest_SaoRastreados()
+    {
+        var (sink, store) = CreateSink();
+        StartTurn(store, "c1");
+        var lines = new List<string>();
+        sink.Trace = lines.Add;
+
+        await sink.PublishAsync(
+            EventTypes.ErrorEvent,
+            new ErrorInfo("llm_failure", "explodiu"),
+            "c1");
+        await sink.PublishAsync(
+            EventTypes.ToolRequest,
+            new ToolRequest("t1", "edit_file", "{}", "Write", RequiresDecision: true),
+            "c1");
+
+        Assert.Contains(lines, line => line.Contains("sink-error", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("sink-tool-request", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ResolverQueLanca_DescarteRastreadoNoTrace()
+    {
+        var store = new SessionStore();
+        var lines = new List<string>();
+        var sink = new TuiEventSink
+        {
+            ByCorrelation = _ => throw new InvalidOperationException("falha simulada"),
+            Trace = lines.Add
+        };
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("x"), "c1");
+
+        // O descarte continua silencioso para o orquestrador, mas visível no trace.
+        Assert.Contains(
+            lines,
+            line => line.Contains("sink-drop", StringComparison.Ordinal) &&
+                    line.Contains("InvalidOperationException", StringComparison.Ordinal));
+        Assert.Empty(store.Messages);
+    }
+
+    [Fact]
+    public async Task TraceQueLanca_NaoSobeParaOrquestrador()
+    {
+        var (sink, store) = CreateSink();
+        StartTurn(store, "c1");
+        sink.Trace = _ => throw new InvalidOperationException("trace quebrado");
+
+        await sink.PublishAsync(EventTypes.StreamDelta, new StreamDelta("ok"), "c1");
+
+        // Roteamento normal apesar do trace falho.
+        Assert.EndsWith("ok", store.Messages[^1].Text, StringComparison.Ordinal);
+    }
 }

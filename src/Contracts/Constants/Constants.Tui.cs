@@ -67,6 +67,10 @@ public static partial class Constants
         public const string ActiveMarker = "*";
         public const string TabClose = "x";
         public const string TabNew = "+";
+
+        // Contorno sutil das abas (barra superior): separa visualmente uma
+        // aba da outra sem borda pesada (RNF-05: tema minimalista).
+        public const string TabBorder = "│";
         public const string ChatEmptyTitle = "CorviCode";
         public const string ChatEmptySubtitle =
             "Assistente local · Ollama · digite abaixo para começar";
@@ -123,6 +127,11 @@ public static partial class Constants
         // SlashHelp) e são reaproveitados pela TUI para não duplicar literais.
         public const string SlashHelpText =
             "/clear limpa o contexto · /sair encerra";
+
+        // Erro interno da frente TUI (OnError): exceções do loop principal
+        // precisam ficar visíveis — o console é dono da TUI e o stack trace
+        // não pode ir para Console.Error (corromperia a tela).
+        public const string InternalErrorTemplate = "erro interno: {0}";
 
         // Renomear sessão (BT-05c): fluxo "menu pede o próximo texto".
         public const string RenamePromptNotice =

@@ -1,4 +1,4 @@
-﻿// Orquestração da TUI (RF-07 + Onda 4): compõe o host in-process (mesma
+// Orquestração da TUI (RF-07 + Onda 4): compõe o host in-process (mesma
 // composição do REPL), fio as views portadas na Onda 3, executa turnos via
 // TurnService e recebe eventos do Core via TuiEventSink (Dispatcher para a
 // thread de UI). Origem: pontos de entrada das frentes (CliApplication) +
@@ -10,6 +10,8 @@
 // e restauração da sessão mais recente no boot.
 // Guardrails: literais de UI em Constants (§10.2); views nunca chamam o Core
 // diretamente - apenas este orquestrador via TurnService (§10.3).
+using System.Diagnostics;
+using Contracts.Models;
 using Contracts.Protocol;
 using CorviCode.App;
 using CorviCode.Tui.Services;
@@ -19,6 +21,7 @@ using Core.Abstractions;
 using Core.Engine;
 using Harness.Configuration;
 using Harness.DependencyInjection;
+using Infrastructure.Diagnostics;
 using Infrastructure.Llm;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -54,6 +57,7 @@ public sealed class TuiApplication(
     private CommandMenuState _menu = CommandMenuState.Closed;
     private PickerState _picker = PickerState.Closed;
     private IReadOnlyList<ModelListEntry> _lastModels = [];
+    private IReadOnlyList<SessionMetadata> _lastSessions = [];
     private IApplication? _app;
     private Window _root = null!;
     private Timer? _thinkingTimer;
@@ -70,6 +74,12 @@ public sealed class TuiApplication(
     // Diferente de state.Status (ciclo de vida: "conectando…", "pronto"), que
     // aparece no hint do input e só é substituído por outro StatusAction.
     private string _notice = string.Empty;
+
+    // Métricas de render do turno atual (diagnóstico FIX_TUI: tempo gasto na
+    // apresentação separado do tempo de geração). Zeradas a cada submit;
+    // escritas apenas na thread de UI.
+    private int _renderCount;
+    private long _renderMs;
 
     // Sessão aguardando o novo título (BT-05c): o próximo texto enviado vira
     // o título; texto iniciando com "/" cancela o rename e segue o fluxo.
@@ -92,7 +102,13 @@ public sealed class TuiApplication(
         configuration.ConfigureLogging(builder.Logging);
 
         // A TUI é a única sink de eventos do processo.
-        var sink = new TuiEventSink();
+        var sink = new TuiEventSink
+        {
+            // Diagnóstico (FIX_TUI Etapa 5): descartes e marcos de streaming
+            // ficam rastreados no log do host (best-effort, nunca lança).
+            Trace = message => DiagnosticsPaths.Append(
+                configuration.LogPath, $"[tui] {message}")
+        };
         builder.Services.AddSingleton(sink);
         builder.Services.AddSingleton<IEventSink>(sink);
 
@@ -225,11 +241,55 @@ public sealed class TuiApplication(
         return ExitCodes.Success;
     }
 
-    private static bool OnError(Exception exception)
+    private bool OnError(Exception exception)
     {
-        Console.Error.WriteLine(exception);
+        // O console é dono da TUI: stack trace não vai para Console.Error
+        // (corromperia a tela). O erro fica visível no chat e no log do host.
+        TraceLog("ui-fault: " + exception);
+
+        try
+        {
+            DispatchToStore(ActiveStore, new SystemAction(string.Format(
+                Cst.TuiText.InternalErrorTemplate, exception.Message)));
+        }
+        catch
+        {
+            // Falha ao reportar falha não pode propagar para o loop.
+        }
+
         return true;
     }
+
+    /// <summary>
+    /// Rastreio best-effort no log do host (diagnóstico de travamentos
+    /// silenciosos: início/fim de turnos, inicializações e boot). Nunca lança.
+    /// </summary>
+    private void TraceLog(string message) =>
+        DiagnosticsPaths.Append(configuration.LogPath, $"[tui] {message}");
+
+    /// <summary>
+    /// Inicia trabalho assíncrono fire-and-forget FORA da thread de UI.
+    /// A thread pool não possui SynchronizationContext: as continuações não
+    /// são postadas na fila do loop do Terminal.Gui (_postedCallbacks), que
+    /// não é drenada enquanto ocioso — causa raiz do turno congelar em
+    /// "pensando…" (FIX_TUI: dump do processo mostrou a continuação do
+    /// ReadAllAsync presa nessa fila). A UI continua sendo atualizada apenas
+    /// via InvokeFromBackground (Application.Invoke, drenado normalmente).
+    /// </summary>
+    private void StartDetached(Func<Task> work) =>
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await work();
+            }
+            catch (Exception exception)
+            {
+                // Rede de segurança: os fluxos tratam os próprios erros; aqui
+                // só se evita exceção não observada silenciosa.
+                TraceLog($"detached-fault err={exception.GetType().Name}: {exception.Message}");
+            }
+        });
 
     private void OnSessionBegun(object? sender, SessionTokenEventArgs _) =>
         _input.FocusField();
@@ -368,7 +428,7 @@ public sealed class TuiApplication(
 
         if (Matches(key, Key.O.WithCtrl))
         {
-            _ = OpenSessionPickerAsync();
+            StartDetached(() => OpenSessionPickerAsync());
             return true;
         }
 
@@ -386,7 +446,7 @@ public sealed class TuiApplication(
 
         if (Matches(key, Key.L.WithCtrl))
         {
-            _ = ClearContextAsync();
+            StartDetached(() => ClearContextAsync());
             return true;
         }
 
@@ -501,7 +561,7 @@ public sealed class TuiApplication(
             if (!text.StartsWith(Cst.TuiText.Slash, StringComparison.Ordinal) &&
                 !string.IsNullOrWhiteSpace(text))
             {
-                _ = RenameActiveSessionAsync(awaiting, text.Trim());
+                StartDetached(() => RenameActiveSessionAsync(awaiting, text.Trim()));
                 return;
             }
         }
@@ -531,10 +591,13 @@ public sealed class TuiApplication(
         var cts = new CancellationTokenSource();
         _correlations[correlationId] = store;
         _turns[correlationId] = cts;
+        _renderCount = 0;
+        _renderMs = 0;
+        TraceLog($"turn-submit cid={correlationId} session={sessionId} chars={text.Length}");
         store.Dispatch(new SubmitAction(
             correlationId, text, DateTimeOffset.UtcNow.UtcTicks));
         _input.Clear();
-        _ = RunTurnAsync(sessionId, store, correlationId, text, cts);
+        StartDetached(() => RunTurnAsync(sessionId, store, correlationId, text, cts));
     }
 
     /// <summary>Comandos digitados diretamente no prompt (/sair, /exit, /clear, /help).</summary>
@@ -551,7 +614,7 @@ public sealed class TuiApplication(
 
         if (text.Equals(Cst.Cli.SlashClear, StringComparison.OrdinalIgnoreCase))
         {
-            _ = ClearContextAsync();
+            StartDetached(() => ClearContextAsync());
             return true;
         }
 
@@ -564,7 +627,7 @@ public sealed class TuiApplication(
         if (text.Equals(Cst.TuiText.ModelCommand, StringComparison.OrdinalIgnoreCase))
         {
             CloseMenu();
-            _ = OpenModelPickerAsync();
+            StartDetached(() => OpenModelPickerAsync());
             return true;
         }
 
@@ -591,7 +654,7 @@ public sealed class TuiApplication(
     {
         if (argument.Length == 0)
         {
-            _ = OpenModelPickerAsync();
+            StartDetached(() => OpenModelPickerAsync());
             return;
         }
 
@@ -609,7 +672,7 @@ public sealed class TuiApplication(
                 return;
             }
 
-            _ = SwitchModelAsync(_lastModels[index - 1].Name);
+            StartDetached(() => SwitchModelAsync(_lastModels[index - 1].Name));
             return;
         }
 
@@ -621,7 +684,7 @@ public sealed class TuiApplication(
             return;
         }
 
-        _ = SwitchModelAsync(target.Name);
+        StartDetached(() => SwitchModelAsync(target.Name));
     }
 
     private async Task RunTurnAsync(
@@ -631,12 +694,15 @@ public sealed class TuiApplication(
         string text,
         CancellationTokenSource cts)
     {
+        TraceLog($"turn-start cid={correlationId} session={sessionId}");
         try
         {
             await turns.RunTurnAsync(sessionId, text, correlationId, cts.Token);
+            TraceLog($"turn-end cid={correlationId} renders={_renderCount} renderMs={_renderMs}");
         }
         catch (OperationCanceledException)
         {
+            TraceLog($"turn-cancelled cid={correlationId} renders={_renderCount} renderMs={_renderMs}");
             // Rede de segurança: se o cancelamento aconteceu na fila do gate o
             // orquestrador não publica final; o marcador ainda precisa fechar
             // a bolha (Finish ignora final duplicado).
@@ -645,6 +711,8 @@ public sealed class TuiApplication(
         }
         catch (Exception exception)
         {
+            TraceLog($"turn-fault cid={correlationId} renders={_renderCount} renderMs={_renderMs} " +
+                     $"err={exception.GetType().Name}: {exception.Message}");
             DispatchToStore(store, new ErrorAction(
                 correlationId, ErrorCodes.Internal, exception.Message));
             DispatchToStore(store, new StreamFinalAction(
@@ -773,15 +841,28 @@ public sealed class TuiApplication(
     private async Task InitializeSessionAsync(string sessionId)
     {
         var store = StoreFor(sessionId);
+
+        // Sessão já carregada (snapshot aplicado): reativar a aba não reinsere
+        // "carregando sessão…" nem rele o transcript — o estado persiste no
+        // store e o status reflete a realidade (FIX_TUI).
+        if (store.State.Initialized)
+        {
+            TraceLog($"init-skip session={sessionId}");
+            return;
+        }
+
         var correlationId = Guid.NewGuid().ToString("D");
         _correlations[correlationId] = store;
+        TraceLog($"init-start session={sessionId}");
         DispatchToStore(store, new StatusAction(Cst.TuiStatus.LoadingSession));
         try
         {
             await turns.InitializeAsync(sessionId, correlationId, CancellationToken.None);
+            TraceLog($"init-end session={sessionId}");
         }
         catch (Exception exception)
         {
+            TraceLog($"init-fault session={sessionId} err={exception.GetType().Name}: {exception.Message}");
             DispatchToStore(store, new ErrorAction(
                 correlationId, ErrorCodes.SessionFailure,
                 $"{Cst.TuiText.SessionLoadFailed} ({exception.Message})"));
@@ -981,10 +1062,10 @@ public sealed class TuiApplication(
                 NewTab();
                 break;
             case MenuActionKind.OpenSession:
-                _ = OpenSessionPickerAsync();
+                StartDetached(() => OpenSessionPickerAsync());
                 break;
             case MenuActionKind.ClearContext:
-                _ = ClearContextAsync();
+                StartDetached(() => ClearContextAsync());
                 break;
             case MenuActionKind.Quit:
                 _app?.RequestStop();
@@ -1018,7 +1099,7 @@ public sealed class TuiApplication(
             switch (pending.PendingInfo)
             {
                 case "backend":
-                    _ = ShowDoctorBackendAsync();
+                    StartDetached(() => ShowDoctorBackendAsync());
                     break;
                 case "logs":
                     ShowDoctorLogs();
@@ -1136,7 +1217,7 @@ public sealed class TuiApplication(
         switch (source)
         {
             case MenuSelectionSource.LocalModels:
-                _ = OpenModelPickerAsync();
+                StartDetached(() => OpenModelPickerAsync());
                 break;
             case MenuSelectionSource.Agents:
                 ShowStaticPicker(
@@ -1277,6 +1358,9 @@ public sealed class TuiApplication(
         try
         {
             var sessions = await turns.ListSessionsAsync(CancellationToken.None);
+            // Metadados em cache: o seed de modelo/agente ao abrir a aba não
+            // precisa de nova leitura de disco (evita "…" no hint).
+            _lastSessions = sessions;
             items =
             [
                 .. sessions
@@ -1412,7 +1496,7 @@ public sealed class TuiApplication(
                 OpenSessionTab(item.Id, item.Label);
                 break;
             case PickerKind.Models:
-                _ = SwitchModelAsync(item.Id);
+                StartDetached(() => SwitchModelAsync(item.Id));
                 break;
         }
     }
@@ -1540,7 +1624,7 @@ public sealed class TuiApplication(
         if (!_tabs.IsDraft(sessionId))
         {
             // Paridade com a TUI TS: fechar aba de sessão salva a remove do host.
-            _ = DeleteSessionAsync(sessionId);
+            StartDetached(() => DeleteSessionAsync(sessionId));
         }
 
         RemoveTab(sessionId);
@@ -1583,32 +1667,51 @@ public sealed class TuiApplication(
     private void OpenSessionTab(string sessionId, string label)
     {
         _tabs = SessionTabs.OpenSession(_tabs, sessionId, label);
-        StoreFor(sessionId);
+        var store = StoreFor(sessionId);
+        var metadata = _lastSessions.FirstOrDefault(session => session.Id == sessionId);
+        if (metadata is not null)
+        {
+            SeedSessionInfo(store, sessionId, metadata.Model, metadata.Agent);
+        }
+
         RenderTabs();
         RenderSession();
-        _ = InitializeSessionAsync(sessionId);
+        StartDetached(() => InitializeSessionAsync(sessionId));
         _input.FocusField();
     }
 
     /// <summary>
-    /// Boot (RF-11): restaura a sessão mais recente; sem sessões (ou em falha),
-    /// cria um draft inicializado ("conectando…" → "pronto").
+    /// Boot (RF-11): todas as sessões salvas viram abas (da mais antiga para a
+    /// mais nova); como <see cref="SessionTabs.OpenSession"/> ativa a última
+    /// aberta, a sessão mais recente fica em foco. Modelo/agente são semeados
+    /// dos metadados (o hint não mostra "…" antes do primeiro snapshot).
+    /// Sem sessões (ou em falha), cria um draft inicializado ("conectando…" →
+    /// "pronto"). As demais abas inicializam sob demanda ao serem ativadas
+    /// (<see cref="ActivateTabAt"/>).
     /// </summary>
     private async Task LoadInitialSessionAsync()
     {
         try
         {
-            var sessions = await turns.ListSessionsAsync(CancellationToken.None);
-            var latest = sessions
-                .OrderByDescending(session => session.UpdatedAt)
-                .FirstOrDefault();
-            if (latest is not null)
+            var sessions = (await turns.ListSessionsAsync(CancellationToken.None))
+                .OrderBy(session => session.UpdatedAt, StringComparer.Ordinal)
+                .ToList();
+
+            if (sessions.Count > 0)
             {
-                var label = string.IsNullOrWhiteSpace(latest.Title)
-                    ? SessionTabs.ShortSessionId(latest.Id)
-                    : latest.Title;
-                _tabs = SessionTabs.OpenSession(_tabs, latest.Id, label);
-                StoreFor(latest.Id);
+                foreach (var session in sessions)
+                {
+                    var label = string.IsNullOrWhiteSpace(session.Title)
+                        ? SessionTabs.ShortSessionId(session.Id)
+                        : session.Title;
+                    _tabs = SessionTabs.OpenSession(_tabs, session.Id, label);
+                    SeedSessionInfo(
+                        StoreFor(session.Id), session.Id, session.Model, session.Agent);
+                }
+
+                _lastSessions = sessions;
+                var latest = sessions[^1];
+                TraceLog($"boot-restore-all tabs={sessions.Count} active={latest.Id}");
                 RenderTabs();
                 RenderSession();
                 await InitializeSessionAsync(latest.Id);
@@ -1617,9 +1720,11 @@ public sealed class TuiApplication(
         }
         catch (Exception exception)
         {
+            TraceLog($"boot-fallback-draft err={exception.GetType().Name}: {exception.Message}");
             var sessionId = Guid.NewGuid().ToString("D");
             _tabs = SessionTabs.CreateDraft(_tabs, sessionId, Cst.TuiText.NewSessionLabel);
             var store = StoreFor(sessionId);
+            SeedSessionInfo(store, sessionId, turns.DefaultModel, configuration.Agent.AgentName);
             RenderTabs();
             RenderSession();
             DispatchToStore(store, new ErrorAction(
@@ -1627,6 +1732,7 @@ public sealed class TuiApplication(
             return;
         }
 
+        TraceLog("boot-draft");
         NewDraftTab();
         await InitializeActiveTabAsync();
     }
@@ -1635,11 +1741,30 @@ public sealed class TuiApplication(
     {
         var sessionId = Guid.NewGuid().ToString("D");
         _tabs = SessionTabs.CreateDraft(_tabs, sessionId, Cst.TuiText.NewSessionLabel);
-        StoreFor(sessionId);
+        var store = StoreFor(sessionId);
+        // Draft nasce com o modelo/agente padrão configurado: o hint mostra a
+        // informação real desde a abertura, sem esperar o primeiro snapshot.
+        SeedSessionInfo(store, sessionId, turns.DefaultModel, configuration.Agent.AgentName);
         RenderTabs();
         RenderSession();
         _input.Clear();
         _input.FocusField();
+    }
+
+    /// <summary>
+    /// Semear informação REAL da sessão (modelo/agente) antes do primeiro
+    /// snapshot: um store novo começa com "…" no hint do prompt, o que dava a
+    /// impressão de desconexão. Stores que já têm informação real (snapshot
+    /// aplicado ou troca de modelo em runtime) não são tocados.
+    /// </summary>
+    private void SeedSessionInfo(SessionStore store, string sessionId, string model, string agent)
+    {
+        if (store.State.Session.Model != Cst.TuiText.Ellipsis)
+        {
+            return;
+        }
+
+        DispatchToStore(store, new SessionInfoAction(sessionId, model, agent));
     }
 
     private void ActivateTabAt(int index)
@@ -1657,7 +1782,7 @@ public sealed class TuiApplication(
         _tabs = SessionTabs.Activate(_tabs, _tabs.TabAt(index));
         RenderTabs();
         RenderSession();
-        _ = InitializeActiveTabAsync();
+        StartDetached(() => InitializeActiveTabAsync());
         _input.FocusField();
     }
 
@@ -1723,6 +1848,20 @@ public sealed class TuiApplication(
     private void RenderTabs() => _tabBar.SetTabs(_tabs);
 
     private void RenderSession()
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            RenderSessionCore();
+        }
+        finally
+        {
+            _renderCount++;
+            _renderMs += sw.ElapsedMilliseconds;
+        }
+    }
+
+    private void RenderSessionCore()
     {
         var state = ActiveStore.State;
         _chat.SetMessages(state.Messages, forceScroll: false);

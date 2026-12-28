@@ -342,4 +342,51 @@ public class SessionReducerTests
         Assert.Null(next.PendingToolRequest);
         Assert.Equal("turn-2", next.ActiveCorrelationId);
     }
+
+    [Fact]
+    public void SessionInfo_SemearModeloEAgenteReais_SubstituiEllipsis()
+    {
+        // FIX_TUI: aba nova não pode exibir "…" no hint de modelo/agente.
+        var state = SessionReducer.Reduce(
+            SessionState.Initial,
+            new SessionInfoAction("s1", "qwen2.5:3b", "geral", @"E:\work", "main"));
+
+        Assert.Equal("qwen2.5:3b", state.Session.Model);
+        Assert.Equal("geral", state.Session.Agent);
+        Assert.Equal("s1", state.Session.SessionId);
+        Assert.Equal(@"E:\work", state.Session.Cwd);
+        Assert.Equal("main", state.Session.Branch);
+        Assert.NotEqual(Cst.TuiText.Ellipsis, state.Session.Model);
+        Assert.NotEqual(Cst.TuiText.Ellipsis, state.Session.Agent);
+    }
+
+    [Fact]
+    public void Snapshot_MarcaSessaoCarregada_EStatusPronto()
+    {
+        // FIX_TUI: o status deve refletir o estado real — snapshot aplicado
+        // marca a sessão como carregada (reativar a aba não reinsere
+        // "carregando sessão…").
+        Assert.False(SessionState.Initial.Initialized);
+
+        var snapshot = SessionSnapshot.Create("s1", "qwen2.5:3b", "geral", "/w", "main");
+        var state = SessionReducer.Reduce(SessionState.Initial, new SnapshotAction(snapshot));
+
+        Assert.True(state.Initialized);
+        Assert.Equal(Cst.TuiStatus.Ready, state.Status);
+        Assert.Equal("qwen2.5:3b", state.Session.Model);
+    }
+
+    [Fact]
+    public void SessionInfo_SemCwdEBranch_MantemOsExistentes()
+    {
+        var seeded = SessionReducer.Reduce(
+            SessionState.Initial,
+            new SessionInfoAction("s1", "modelo", "agente", @"E:\work", "main"));
+        var after = SessionReducer.Reduce(seeded, new SessionInfoAction("s1", "novo", "outro"));
+
+        Assert.Equal("novo", after.Session.Model);
+        Assert.Equal("outro", after.Session.Agent);
+        Assert.Equal(@"E:\work", after.Session.Cwd);
+        Assert.Equal("main", after.Session.Branch);
+    }
 }
