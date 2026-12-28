@@ -123,6 +123,13 @@ public static partial class Constants
         // SlashHelp) e são reaproveitados pela TUI para não duplicar literais.
         public const string SlashHelpText =
             "/clear limpa o contexto · /sair encerra";
+
+        // Renomear sessão (BT-05c): fluxo "menu pede o próximo texto".
+        public const string RenamePromptNotice =
+            "digite o novo título da sessão";
+        public const string SessionRenamedTemplate = "sessão renomeada: {0}";
+        public const string SessionNotFoundForRenameTemplate =
+            "Sessão '{0}' não encontrada para renomear.";
         public const string ApprovalHintTemplate = " · {0} aguardando aprovação (Y/N) ";
 
         public const string ModelParamInfoTemplate = "num_ctx: {0} · modelo padrão: {1}";
@@ -147,8 +154,16 @@ public static partial class Constants
         public const string KeymapInfo =
             "Ctrl+C copiar/cancelar · Ctrl+V colar · Ctrl+P foco · Ctrl+T/W abas · Ctrl+PgUp/PgDn trocar aba · " +
             "Ctrl+O abrir · Ctrl+Y ID · Ctrl+L limpar · /model trocar modelo · /sair encerrar";
-        public const string BackendInfoTemplate = "Host .NET no mesmo processo · workspace: {0}";
+        // Doctor real (RF-14/BT-15): /system/doctor/backend pinga o catálogo
+        // (/api/tags via TurnService) e reporta modelo ativo, versão do
+        // assembly e workspace; /system/doctor/logs mostra o caminho + cauda.
+        public const string DoctorBackendOnlineTemplate =
+            "backend online · modelo ativo: {0} · versão: {1} · workspace: {2}";
+        public const string DoctorBackendOfflineTemplate =
+            "backend indisponível ({0}) · versão: {1} · workspace: {2}";
         public const string LogsInfoTemplate = "Arquivo de log: {0}";
+        public const string DoctorLogsEmpty = "log vazio ou inexistente";
+        public const string DoctorLogsReadFailedTemplate = "falha ao ler o log: {0}";
         public const string ContextInfoTemplate = "Contexto: {0}/{1} tokens ({2}%)";
         public const string AppearanceDark = "Escuro (atual)";
         public const string ProviderLocalLabel = "Ollama (local)";
@@ -240,6 +255,13 @@ public static partial class Constants
         public const int CtrlCDebounceMilliseconds = 80;
         public const int ApprovalInputChars = 160;
         public const int ThinkingIntervalMilliseconds = 350;
+
+        /// <summary>Expiração do notice da StatusBar (RF-09/RF-15; contrato §11.2 item 9).</summary>
+        public const int NoticeMilliseconds = 1800;
+
+        /// <summary>Doctor/logs: cauda real do log do host (RF-14/BT-15).</summary>
+        public const int DoctorLogTailLines = 10;
+        public const int DoctorLogTailBytes = 65536;
     }
 
     /// <summary>Glifos da TUI (contrato visual §3.2 do docs/BacklogTUI.md,

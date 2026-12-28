@@ -5,6 +5,7 @@
 // ao AgentTurnService da TUI de referência (a6574da).
 // Finalidade: API assíncrona única UI->Core; eventos chegam pelos sinks de cada
 // frente (CliEventSink no console; TuiEventSink no estado da TUI).
+using Contracts.Models;
 using Contracts.Protocol;
 using Core.Abstractions;
 using Core.Engine;
@@ -16,7 +17,8 @@ namespace CorviCode.App;
 public sealed class TurnService(
     SessionOrchestratorRegistry agents,
     ToolExecutionCoordinator tools,
-    OllamaModelCatalog catalog)
+    OllamaModelCatalog catalog,
+    ISessionRepository sessions)
 {
     /// <summary>Modelo padrão da configuração (appsettings/PI_MODEL).</summary>
     public string DefaultModel => agents.DefaultModel;
@@ -80,6 +82,38 @@ public sealed class TurnService(
     /// <summary>Exclui a sessão do host (fechar aba de sessão real — RF-11).</summary>
     public Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken) =>
         agents.DeleteAsync(sessionId, cancellationToken);
+
+    /// <summary>Lista metadados das sessões persistidas (picker/restore — RF-11).</summary>
+    public Task<IReadOnlyList<SessionMetadata>> ListSessionsAsync(
+        CancellationToken cancellationToken) =>
+        sessions.ListWithMetadataAsync(cancellationToken);
+
+    /// <summary>
+    /// Renomeia a sessão (BT-05c): atualiza o título nos metadados persistidos.
+    /// </summary>
+    public async Task RenameSessionAsync(
+        string sessionId,
+        string title,
+        CancellationToken cancellationToken)
+    {
+        var all = await sessions.ListWithMetadataAsync(cancellationToken);
+        var current = all.FirstOrDefault(metadata =>
+            string.Equals(metadata.Id, sessionId, StringComparison.Ordinal));
+
+        if (current is null)
+        {
+            throw new InvalidOperationException(string.Format(
+                Cst.TuiText.SessionNotFoundForRenameTemplate, sessionId));
+        }
+
+        await sessions.UpdateMetadataAsync(
+            current with
+            {
+                Title = title,
+                UpdatedAt = DateTimeOffset.UtcNow.ToString(Cst.Formats.TimestampRoundtrip)
+            },
+            cancellationToken);
+    }
 
     /// <summary>Lista dinâmica via /api/tags do servidor (sem catálogo hardcoded).</summary>
     public async Task<ModelListResultEvent> ListModelsAsync(

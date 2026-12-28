@@ -25,7 +25,10 @@ public enum MenuActionKind
     OpenSession,
     ClearContext,
     Quit,
-    SetDefaultModel
+    SetDefaultModel,
+
+    /// <summary>Renomear a sessão ativa (BT-05c): o próximo texto digitado vira o título.</summary>
+    RenameSession
 }
 
 public enum MenuSelectionSource
@@ -120,7 +123,7 @@ public static class CommandTree
                 Node("resume", Cst.TuiMenu.SessionResume, "/session/resume",
                     MenuNodeKind.Action, Action: MenuActionKind.OpenSession),
                 Node("rename", Cst.TuiMenu.SessionRename, "/session/rename",
-                    MenuNodeKind.Info),
+                    MenuNodeKind.Action, Action: MenuActionKind.RenameSession),
                 Node("clear", Cst.TuiMenu.SessionClear, "/session/clear",
                     MenuNodeKind.Action, Action: MenuActionKind.ClearContext),
                 Node("context", Cst.TuiMenu.SessionContext, "/session/context",

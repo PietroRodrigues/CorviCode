@@ -130,6 +130,22 @@ public class CommandMenuTests
     }
 
     [Fact]
+    public void Enter_EmRename_MarcaPendenciaDeRenomear()
+    {
+        // BT-05c: /session/rename virou Action (renomeia a sessão ativa via
+        // TurnService.RenameSessionAsync); na referência WIP era apenas Info.
+        var state = Descend(["session", "rename"]);
+        var node = CommandMenu.ResolveChildren(state)
+            .Single(candidate => candidate.Segment == "rename");
+        Assert.Equal(MenuNodeKind.Action, node.Kind);
+
+        var entered = CommandMenu.Reduce(state, new MenuEnterAction());
+
+        Assert.False(entered.Open);
+        Assert.Equal(MenuActionKind.RenameSession, entered.PendingAction);
+    }
+
+    [Fact]
     public void Enter_Quit_MarcaPendenciaDeSair()
     {
         var state = Descend(["exit", "quit"]);

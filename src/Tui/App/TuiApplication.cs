@@ -1,13 +1,15 @@
-﻿// Orquestração da TUI (RF-07): compõe o host in-process (mesma composição do
-// REPL), fio as views portadas na Onda 3, executa turnos via TurnService e
-// recebe eventos do Core via TuiEventSink (Dispatcher para a thread de UI).
-// Origem: pontos de entrada das frentes (CliApplication) + TerminalGuiApplication
-// da implementação de referência (git show 356cd89), enxugada para o escopo RF-07
-// (turno completo, cancelamento, aprovação, thinking, métricas, cópia/cola,
-// /sair, /clear, /help, aba draft). Menu "/", pickers, modelos e restauração de
-// sessões chegam nas RFs 11/12/13/15.
+﻿// Orquestração da TUI (RF-07 + Onda 4): compõe o host in-process (mesma
+// composição do REPL), fio as views portadas na Onda 3, executa turnos via
+// TurnService e recebe eventos do Core via TuiEventSink (Dispatcher para a
+// thread de UI). Origem: pontos de entrada das frentes (CliApplication) +
+// TerminalGuiApplication da implementação de referência (git show 356cd89).
+// Escopo completo (RF-07 + RF-11..RF-15): turno/streaming/cancelamento/
+// aprovação/thinking/métricas, cópia/cola, abas (Ctrl+T/W/PgUp/PgDn, Alt+1..9),
+// menu "/" com filtro e infos, pickers (sessões Ctrl+O, modelos /model),
+// doctor real (RF-14), rename (BT-05c), notices com timer de 1800 ms (RF-15)
+// e restauração da sessão mais recente no boot.
 // Guardrails: literais de UI em Constants (§10.2); views nunca chamam o Core
-// diretamente — apenas este orquestrador via TurnService (§10.3).
+// diretamente - apenas este orquestrador via TurnService (§10.3).
 using Contracts.Protocol;
 using CorviCode.App;
 using CorviCode.Tui.Services;
@@ -49,14 +51,29 @@ public sealed class TuiApplication(
     private readonly EnvironmentLabelProvider _environment = new();
 
     private SessionTabsState _tabs = SessionTabsState.Empty;
+    private CommandMenuState _menu = CommandMenuState.Closed;
+    private PickerState _picker = PickerState.Closed;
+    private IReadOnlyList<ModelListEntry> _lastModels = [];
     private IApplication? _app;
     private Window _root = null!;
     private Timer? _thinkingTimer;
+    private Timer? _noticeTimer;
     private string _thinking = string.Empty;
     private int _thinkingFrame;
     private long _lastCtrlCMs;
+    private bool _syncingInput;
     private bool _uiRunning;
     private string _environmentLabel = string.Empty;
+
+    // Notice temporário da StatusBar (RF-09/RF-15): texto efêmero ("Copiado!",
+    // "Turno cancelado", "Modelo ativo: X") que expira após NoticeMilliseconds.
+    // Diferente de state.Status (ciclo de vida: "conectando…", "pronto"), que
+    // aparece no hint do input e só é substituído por outro StatusAction.
+    private string _notice = string.Empty;
+
+    // Sessão aguardando o novo título (BT-05c): o próximo texto enviado vira
+    // o título; texto iniciando com "/" cancela o rename e segue o fluxo.
+    private string? _awaitingRename;
 
     /// <summary>
     /// Composition root da frente TUI: mesmo host in-process do REPL (D2 —
@@ -147,11 +164,10 @@ public sealed class TuiApplication(
         sink.BySession = sessionId =>
             _stores.TryGetValue(sessionId, out var store) ? store : null;
 
-        // Aba draft inicial + inicialização da sessão antes do loop: com a UI
-        // ainda sem driver em execução, os eventos são aplicados direto no
+        // Boot (RF-11): restaura a sessão mais recente ou cria um draft; com a
+        // UI ainda sem driver em execução, os eventos são aplicados direto no
         // estado (status "conectando…" → snapshot → "pronto").
-        NewDraftTab();
-        await InitializeActiveTabAsync();
+        await LoadInitialSessionAsync();
 
         ConsoleCancelEventHandler onCancel = (_, eventArgs) =>
         {
@@ -194,6 +210,8 @@ public sealed class TuiApplication(
             _uiRunning = false;
             _thinkingTimer.Dispose();
             _thinkingTimer = null;
+            _noticeTimer?.Dispose();
+            _noticeTimer = null;
             _app.SessionBegun -= OnSessionBegun;
             Console.CancelKeyPress -= onCancel;
 
@@ -233,6 +251,7 @@ public sealed class TuiApplication(
     private void WireEvents()
     {
         _input.Submitted += OnSubmitted;
+        _input.ValueChanged += OnInputValueChanged;
         _input.KeyIntercept += HandleKey;
         _input.DesiredHeightChanged += (_, height) =>
         {
@@ -244,7 +263,7 @@ public sealed class TuiApplication(
         };
         _tabBar.TabClicked += (_, index) => ActivateTabAt(index);
         _tabBar.TabCloseClicked += (_, index) => CloseTabAt(index);
-        _tabBar.NewTabClicked += (_, _) => NewDraftTab();
+        _tabBar.NewTabClicked += (_, _) => NewTab();
         _approval.DecisionClicked += (_, approved) => DecideCurrent(approved);
         _chat.JumpToLatestClicked += (_, _) => _chat.ScrollToBottom();
     }
@@ -265,6 +284,32 @@ public sealed class TuiApplication(
     private void DispatchToStore(SessionStore store, SessionAction action) =>
         InvokeFromBackground(() => store.Dispatch(action));
 
+    /// <summary>
+    /// Notice efêmero da StatusBar (RF-09/RF-15): exibe <paramref name="text"/>
+    /// e agenda a limpeza após <c>NoticeMilliseconds</c> (1800 ms, contrato
+    /// §11.2 item 9). Notices sucessivos reiniciam o timer.
+    /// </summary>
+    private void ShowNotice(string text)
+    {
+        InvokeFromBackground(() =>
+        {
+            _notice = text;
+            _noticeTimer?.Dispose();
+            _noticeTimer = new Timer(
+                _ => InvokeFromBackground(() =>
+                {
+                    _notice = string.Empty;
+                    _noticeTimer?.Dispose();
+                    _noticeTimer = null;
+                    RenderSession();
+                }),
+                null,
+                Cst.TuiLimits.NoticeMilliseconds,
+                System.Threading.Timeout.Infinite);
+            RenderSession();
+        });
+    }
+
     // ---------------------------------------------------------------- teclado
 
     private bool HandleKey(Key key)
@@ -272,11 +317,11 @@ public sealed class TuiApplication(
         // BT-14: com aprovação pendente, y/Y/n/N/Esc têm prioridade absoluta.
         if (ActiveStore.State.PendingToolRequest is not null)
         {
-            var grapheme = key.AsGrapheme;
+            var approvalGrapheme = key.AsGrapheme;
             var decision = ApprovalDecision.Evaluate(
                 hasPending: true,
-                yKey: grapheme is "y" or "Y",
-                nOrEscKey: grapheme is "n" or "N" || key == Key.Esc);
+                yKey: approvalGrapheme is "y" or "Y",
+                nOrEscKey: approvalGrapheme is "n" or "N" || key == Key.Esc);
 
             if (decision != ApprovalKeyResult.None)
             {
@@ -292,6 +337,47 @@ public sealed class TuiApplication(
             return true;
         }
 
+        if (Matches(key, Key.P.WithCtrl))
+        {
+            _input.FocusField();
+            return true;
+        }
+
+        // Picker e menu consomem as teclas enquanto abertos.
+        if (_picker.Open)
+        {
+            return HandlePickerKey(key);
+        }
+
+        if (_menu.Open)
+        {
+            return HandleMenuKey(key);
+        }
+
+        if (Matches(key, Key.T.WithCtrl))
+        {
+            NewTab();
+            return true;
+        }
+
+        if (Matches(key, Key.W.WithCtrl))
+        {
+            CloseTab();
+            return true;
+        }
+
+        if (Matches(key, Key.O.WithCtrl))
+        {
+            _ = OpenSessionPickerAsync();
+            return true;
+        }
+
+        if (Matches(key, Key.Y.WithCtrl))
+        {
+            CopySessionId();
+            return true;
+        }
+
         if (Matches(key, Key.V.WithCtrl))
         {
             PasteFromClipboard();
@@ -301,6 +387,36 @@ public sealed class TuiApplication(
         if (Matches(key, Key.L.WithCtrl))
         {
             _ = ClearContextAsync();
+            return true;
+        }
+
+        if (CtrlOf(key) && key.KeyCode == KeyCode.PageDown)
+        {
+            CycleTab(1);
+            return true;
+        }
+
+        if (CtrlOf(key) && key.KeyCode == KeyCode.PageUp)
+        {
+            CycleTab(-1);
+            return true;
+        }
+
+        if (Matches(key, Key.End.WithCtrl))
+        {
+            _chat.ScrollToBottom();
+            return true;
+        }
+
+        if (!CtrlOf(key) && !AltOf(key) && key.KeyCode == KeyCode.PageUp)
+        {
+            _chat.ScrollUp(10);
+            return true;
+        }
+
+        if (!CtrlOf(key) && !AltOf(key) && key.KeyCode == KeyCode.PageDown)
+        {
+            _chat.ScrollDown(10);
             return true;
         }
 
@@ -316,6 +432,12 @@ public sealed class TuiApplication(
             return true;
         }
 
+        if (AltOf(key) && key.KeyCode is >= KeyCode.D1 and <= KeyCode.D9)
+        {
+            ActivateTabAt((int)(key.KeyCode - KeyCode.D1));
+            return true;
+        }
+
         if (!CtrlOf(key) && !AltOf(key) && key == Key.Esc)
         {
             // Sem aprovação pendente (tratada acima): cancela o turno ativo.
@@ -327,15 +449,11 @@ public sealed class TuiApplication(
             return true;
         }
 
-        if (!CtrlOf(key) && !AltOf(key) && key.KeyCode == KeyCode.PageUp)
+        // "/" em campo vazio abre o menu de comandos (RF-13).
+        if (!CtrlOf(key) && !AltOf(key) &&
+            key.AsGrapheme == Cst.TuiText.Slash && _input.Value.Length == 0)
         {
-            _chat.ScrollUp(10);
-            return true;
-        }
-
-        if (!CtrlOf(key) && !AltOf(key) && key.KeyCode == KeyCode.PageDown)
-        {
-            _chat.ScrollDown(10);
+            OpenMenu();
             return true;
         }
 
@@ -375,6 +493,19 @@ public sealed class TuiApplication(
 
     private void OnSubmitted(object? sender, string text)
     {
+        // BT-05c: com rename pendente, o próximo texto é o novo título;
+        // texto "/" cancela o rename e segue o fluxo normal de comandos.
+        if (_awaitingRename is { } awaiting)
+        {
+            _awaitingRename = null;
+            if (!text.StartsWith(Cst.TuiText.Slash, StringComparison.Ordinal) &&
+                !string.IsNullOrWhiteSpace(text))
+            {
+                _ = RenameActiveSessionAsync(awaiting, text.Trim());
+                return;
+            }
+        }
+
         if (TryRunSlashCommand(text))
         {
             return;
@@ -430,6 +561,21 @@ public sealed class TuiApplication(
             return true;
         }
 
+        if (text.Equals(Cst.TuiText.ModelCommand, StringComparison.OrdinalIgnoreCase))
+        {
+            CloseMenu();
+            _ = OpenModelPickerAsync();
+            return true;
+        }
+
+        if (text.StartsWith(Cst.TuiText.ModelCommand + " ", StringComparison.OrdinalIgnoreCase))
+        {
+            CloseMenu();
+            HandleModelCommandArgument(
+                text[(Cst.TuiText.ModelCommand.Length + 1)..].Trim());
+            return true;
+        }
+
         if (text.StartsWith(Cst.TuiText.Slash, StringComparison.Ordinal))
         {
             DispatchToStore(ActiveStore, new SystemAction(string.Format(
@@ -438,6 +584,44 @@ public sealed class TuiApplication(
         }
 
         return false;
+    }
+
+    /// <summary>Argumento de <c>/model &lt;alvo&gt;</c>: índice 1-based na última lista ou nome (RF-12).</summary>
+    private void HandleModelCommandArgument(string argument)
+    {
+        if (argument.Length == 0)
+        {
+            _ = OpenModelPickerAsync();
+            return;
+        }
+
+        if (_lastModels.Count == 0)
+        {
+            DispatchToStore(ActiveStore, new SystemAction(Cst.TuiText.ModelCommandHint));
+            return;
+        }
+
+        if (int.TryParse(argument, out var index))
+        {
+            if (index < 1 || index > _lastModels.Count)
+            {
+                DispatchToStore(ActiveStore, new SystemAction(Cst.TuiText.ModelIndexOutOfRange));
+                return;
+            }
+
+            _ = SwitchModelAsync(_lastModels[index - 1].Name);
+            return;
+        }
+
+        var target = _lastModels.FirstOrDefault(model =>
+            string.Equals(model.Name, argument, StringComparison.OrdinalIgnoreCase));
+        if (target is null)
+        {
+            DispatchToStore(ActiveStore, new SystemAction(Cst.TuiText.ModelNotFound));
+            return;
+        }
+
+        _ = SwitchModelAsync(target.Name);
     }
 
     private async Task RunTurnAsync(
@@ -494,7 +678,7 @@ public sealed class TuiApplication(
         {
             case CtrlCAction.Copy:
                 var text = !string.IsNullOrWhiteSpace(screenText) ? screenText : inputText;
-                if (TryCopyToClipboard(text, store))
+                if (TryCopyToClipboard(text))
                 {
                     // Paridade com renderer.clearSelection(): a seleção só é
                     // liberada quando a escrita no clipboard funcionou.
@@ -507,7 +691,7 @@ public sealed class TuiApplication(
                         _input.ClearSelection();
                     }
 
-                    store.Dispatch(new StatusAction(Cst.TuiText.CopiedSelection));
+                    ShowNotice(Cst.TuiText.CopiedSelection);
                 }
 
                 return;
@@ -517,7 +701,7 @@ public sealed class TuiApplication(
                 return;
 
             default:
-                store.Dispatch(new StatusAction(Cst.TuiText.NoTurnRunning));
+                ShowNotice(Cst.TuiText.NoTurnRunning);
                 return;
         }
     }
@@ -538,7 +722,7 @@ public sealed class TuiApplication(
         store.Dispatch(new CancelAction(correlationId));
         if (notice)
         {
-            store.Dispatch(new StatusAction(Cst.TuiText.TurnCancelled));
+            ShowNotice(Cst.TuiText.TurnCancelled);
         }
     }
 
@@ -583,6 +767,11 @@ public sealed class TuiApplication(
             return;
         }
 
+        await InitializeSessionAsync(sessionId);
+    }
+
+    private async Task InitializeSessionAsync(string sessionId)
+    {
         var store = StoreFor(sessionId);
         var correlationId = Guid.NewGuid().ToString("D");
         _correlations[correlationId] = store;
@@ -616,21 +805,21 @@ public sealed class TuiApplication(
 
     /// <summary>
     /// Escreve texto no clipboard do sistema operacional (IApplication.Clipboard).
-    /// Fallback seguro: sem driver/clipboard suportado -> ClipboardUnavailable;
-    /// falha na escrita -> CopyFailed. Nunca lança.
+    /// Fallback seguro: sem driver/clipboard suportado -> notice ClipboardUnavailable;
+    /// falha na escrita -> notice CopyFailed. Nunca lança.
     /// </summary>
-    private bool TryCopyToClipboard(string text, SessionStore store)
+    private bool TryCopyToClipboard(string text)
     {
         var clipboard = _app?.Clipboard;
         if (clipboard is null || !clipboard.IsSupported)
         {
-            store.Dispatch(new StatusAction(Cst.TuiText.ClipboardUnavailable));
+            ShowNotice(Cst.TuiText.ClipboardUnavailable);
             return false;
         }
 
         if (!clipboard.TrySetClipboardData(text))
         {
-            store.Dispatch(new StatusAction(Cst.TuiText.CopyFailed));
+            ShowNotice(Cst.TuiText.CopyFailed);
             return false;
         }
 
@@ -643,20 +832,804 @@ public sealed class TuiApplication(
         var clipboard = _app?.Clipboard;
         if (clipboard is null || !clipboard.IsSupported)
         {
-            ActiveStore.Dispatch(new StatusAction(Cst.TuiText.ClipboardUnavailable));
+            ShowNotice(Cst.TuiText.ClipboardUnavailable);
             return;
         }
 
         if (!clipboard.TryGetClipboardData(out var text) || string.IsNullOrEmpty(text))
         {
-            ActiveStore.Dispatch(new StatusAction(Cst.TuiText.PasteFailed));
+            ShowNotice(Cst.TuiText.PasteFailed);
             return;
         }
 
         _input.Paste(text);
     }
 
+    // ----------------------------------------------------------------- menu
+
+    private void OnInputValueChanged(object? sender, string value)
+    {
+        if (_syncingInput || !_menu.Open || _picker.Open)
+        {
+            return;
+        }
+
+        var query = value.StartsWith(Cst.TuiText.Slash, StringComparison.Ordinal)
+            ? value[Cst.TuiText.Slash.Length..]
+            : value;
+        _menu = CommandMenu.Reduce(_menu, new MenuQueryAction(query));
+        RenderMenu();
+    }
+
+    private void OpenMenu()
+    {
+        _menu = CommandMenu.Reduce(_menu, new MenuOpenAction());
+        SetInputSlash();
+        RenderMenu();
+    }
+
+    private void CloseMenu()
+    {
+        _menu = CommandMenuState.Closed;
+        _menuOverlay.Visible = false;
+        _input.Clear();
+        _input.FocusField();
+    }
+
+    private void SetInputSlash()
+    {
+        _syncingInput = true;
+        _input.SetText(Cst.TuiText.Slash);
+        _syncingInput = false;
+    }
+
+    private void MenuMove(int delta)
+    {
+        _menu = CommandMenu.Reduce(_menu, new MenuMoveAction(delta));
+        RenderMenu();
+    }
+
+    private void MenuEnter()
+    {
+        var before = _menu;
+        _menu = CommandMenu.Reduce(_menu, new MenuEnterAction());
+
+        if (_menu.Open)
+        {
+            RenderMenu();
+            if (!CommandMenu.SamePath(before, _menu))
+            {
+                // Desceu de nível: o filtro recomeça e o campo volta a "/".
+                SetInputSlash();
+            }
+
+            return;
+        }
+
+        ConsumeMenuPending();
+    }
+
+    private void MenuEscape()
+    {
+        _menu = CommandMenu.Reduce(_menu, new MenuEscapeAction());
+        if (!_menu.Open)
+        {
+            CloseMenu();
+            return;
+        }
+
+        RenderMenu();
+        SetInputSlash();
+    }
+
+    private bool HandleMenuKey(Key key)
+    {
+        if (key == Key.CursorUp)
+        {
+            MenuMove(-1);
+            return true;
+        }
+
+        if (key == Key.CursorDown)
+        {
+            MenuMove(1);
+            return true;
+        }
+
+        if (key == Key.Enter || key == Key.CursorRight)
+        {
+            if (TryRunSlashCommand(_input.Value))
+            {
+                return true;
+            }
+
+            MenuEnter();
+            return true;
+        }
+
+        if (key == Key.Esc || key == Key.CursorLeft)
+        {
+            MenuEscape();
+            return true;
+        }
+
+        if (key == Key.Backspace && _input.Value.Length <= Cst.TuiText.Slash.Length)
+        {
+            CloseMenu();
+            return true;
+        }
+
+        if (key == Key.Tab || key == Key.Home || key == Key.End ||
+            key == Key.Delete || key == Key.PageUp || key == Key.PageDown)
+        {
+            return true;
+        }
+
+        // Demais teclas (caracteres) seguem para o campo; o ValueChanged
+        // sincroniza o filtro do menu, como na TUI OpenTUI.
+        return false;
+    }
+
+    private void ConsumeMenuPending()
+    {
+        var pending = _menu;
+        CloseMenu();
+
+        switch (pending.PendingAction)
+        {
+            case MenuActionKind.NewSession:
+                NewTab();
+                break;
+            case MenuActionKind.OpenSession:
+                _ = OpenSessionPickerAsync();
+                break;
+            case MenuActionKind.ClearContext:
+                _ = ClearContextAsync();
+                break;
+            case MenuActionKind.Quit:
+                _app?.RequestStop();
+                break;
+            case MenuActionKind.SetDefaultModel:
+                ShowInfo(string.Format(
+                    Cst.TuiText.DefaultModelInfoTemplate, turns.DefaultModel));
+                break;
+            case MenuActionKind.RenameSession:
+                // BT-05c: só sessão persistida tem metadado para renomear;
+                // draft sem materialização fica de fora (sem erro ruidoso).
+                if (_tabs.ActiveId is { } renameId && !_tabs.IsDraft(renameId))
+                {
+                    _awaitingRename = renameId;
+                    DispatchToStore(
+                        ActiveStore,
+                        new SystemAction(Cst.TuiText.RenamePromptNotice));
+                }
+
+                break;
+        }
+
+        if (pending.PendingSelection != MenuSelectionSource.None)
+        {
+            OpenSelectionPicker(pending.PendingSelection);
+        }
+        else if (pending.PendingInfo.Length > 0)
+        {
+            // Doctor real (RF-14/BT-15): os segmentos do grupo /system/doctor
+            // coletam dados vivos; os demais são textos estáticos de Constants.
+            switch (pending.PendingInfo)
+            {
+                case "backend":
+                    _ = ShowDoctorBackendAsync();
+                    break;
+                case "logs":
+                    ShowDoctorLogs();
+                    break;
+                default:
+                    ShowInfo(ResolveInfo(pending.PendingInfo));
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Doctor backend (RF-14/BT-15): pinga o catálogo (/api/tags via
+    /// TurnService) e reporta modelo ativo, versão do assembly e workspace.
+    /// </summary>
+    private async Task ShowDoctorBackendAsync()
+    {
+        var version = typeof(TuiApplication).Assembly.GetName().Version?.ToString()
+            ?? string.Empty;
+        string detail;
+        try
+        {
+            var result = await turns.ListModelsAsync(
+                _tabs.ActiveId, CancellationToken.None);
+            detail = result.Ok
+                ? string.Format(
+                    Cst.TuiText.DoctorBackendOnlineTemplate,
+                    turns.ActiveModel(_tabs.ActiveId ?? string.Empty),
+                    version,
+                    configuration.Workspace)
+                : string.Format(
+                    Cst.TuiText.DoctorBackendOfflineTemplate,
+                    result.Error ?? string.Empty,
+                    version,
+                    configuration.Workspace);
+        }
+        catch (Exception exception)
+        {
+            // Ollama fora do ar: o doctor reporta em vez de falhar calado.
+            detail = string.Format(
+                Cst.TuiText.DoctorBackendOfflineTemplate,
+                exception.Message,
+                version,
+                configuration.Workspace);
+        }
+
+        ShowInfo(detail);
+    }
+
+    /// <summary>Doctor logs (RF-14/BT-15): caminho + cauda real do log do host.</summary>
+    private void ShowDoctorLogs()
+    {
+        var lines = new List<string>
+        {
+            string.Format(Cst.TuiText.LogsInfoTemplate, configuration.LogPath)
+        };
+
+        try
+        {
+            var tail = HostLogReader.ReadTail(
+                configuration.LogPath,
+                Cst.TuiLimits.DoctorLogTailLines,
+                Cst.TuiLimits.DoctorLogTailBytes);
+            if (tail.Count == 0)
+            {
+                lines.Add(Cst.TuiText.DoctorLogsEmpty);
+            }
+            else
+            {
+                lines.AddRange(tail);
+            }
+        }
+        catch (Exception exception)
+        {
+            lines.Add(string.Format(
+                Cst.TuiText.DoctorLogsReadFailedTemplate, exception.Message));
+        }
+
+        ShowInfo(string.Join('\n', lines));
+    }
+
+    /// <summary>
+    /// Painéis de informação do menu (RF-13). Textos vivem em Constants.Tui
+    /// (§10.2); os segmentos do doctor ("backend"/"logs") são tratados à parte
+    /// em ConsumeMenuPending porque coletam dados vivos (RF-14).
+    /// </summary>
+    private string ResolveInfo(string segment) => segment switch
+    {
+        "params" => string.Format(
+            Cst.TuiText.ModelParamInfoTemplate,
+            configuration.Ollama.NumCtx,
+            turns.DefaultModel),
+        "default" => string.Format(
+            Cst.TuiText.DefaultModelInfoTemplate, turns.DefaultModel),
+        "status" => string.Format(
+            Cst.TuiText.ProviderStatusTemplate, configuration.Ollama.BaseUrl),
+        "pull" => Cst.TuiText.PullInfo,
+        "endpoint" => string.Format(
+            Cst.TuiText.EndpointInfoTemplate, configuration.Ollama.BaseUrl),
+        "prompt" => Cst.TuiText.AgentPromptInfo,
+        "permissions" => Cst.TuiText.ToolSafetyInfo,
+        "steps" => string.Format(
+            Cst.TuiText.AgentStepsTemplate, Cst.Limits.MaxToolIterations),
+        "context" => string.Format(
+            Cst.TuiText.ContextInfoTemplate,
+            ActiveStore.State.Context.Used,
+            ActiveStore.State.Context.Limit,
+            ActiveStore.State.Context.Percent),
+        "help" => Cst.TuiText.KeymapInfo,
+        _ => Cst.TuiText.MenuNoMatches
+    };
+
+    private void OpenSelectionPicker(MenuSelectionSource source)
+    {
+        switch (source)
+        {
+            case MenuSelectionSource.LocalModels:
+                _ = OpenModelPickerAsync();
+                break;
+            case MenuSelectionSource.Agents:
+                ShowStaticPicker(
+                    Cst.TuiMenu.AgentsRoot,
+                    [
+                        new PickerItem(
+                            configuration.Agent.AgentName,
+                            configuration.Agent.AgentName,
+                            Cst.TuiText.ActiveMarker)
+                    ]);
+                break;
+            case MenuSelectionSource.Providers:
+                ShowStaticPicker(
+                    Cst.TuiMenu.Providers,
+                    [
+                        new PickerItem(
+                            Cst.Providers.Ollama,
+                            Cst.TuiText.ProviderLocalLabel,
+                            Cst.TuiText.ActiveMarker)
+                    ]);
+                break;
+        }
+    }
+
+    private void ShowStaticPicker(
+        string title,
+        IReadOnlyList<PickerItem> items)
+    {
+        _input.Clear();
+        _picker = PickerState.OpenWith(title, PickerKind.Static, items);
+        RenderPicker();
+    }
+
+    private void ShowInfo(string text)
+    {
+        _input.Clear();
+        var lines = text.Split('\n');
+        var items = new List<PickerItem>();
+        for (var index = 0; index < lines.Length; index++)
+        {
+            items.Add(new PickerItem(index.ToString(), lines[index], string.Empty));
+        }
+
+        _picker = PickerState.OpenWith(Cst.TuiText.InfoTitle, PickerKind.Info, items);
+        RenderPicker();
+    }
+
+    private void RenderMenu()
+    {
+        var items = new List<CommandMenuItem>();
+        foreach (var node in CommandMenu.ResolveChildren(_menu))
+        {
+            items.Add(new CommandMenuItem(
+                node.Segment, node.Command, node.Label, MenuRightFor(node)));
+        }
+
+        var index = Math.Min(_menu.Index, Math.Max(items.Count - 1, 0));
+        _menuOverlay.Render(
+            Cst.TuiText.MenuTitle,
+            CommandMenu.PathLabel(_menu),
+            items,
+            index,
+            Cst.TuiText.MenuFooter,
+            _menu.Query);
+        _menuOverlay.Visible = _menu.Open;
+    }
+
+    private string MenuRightFor(CommandNode node) =>
+        node.Kind == MenuNodeKind.Selection && node.Source == MenuSelectionSource.LocalModels
+            ? CurrentModelLabel()
+            : node.Command;
+
+    private string CurrentModelLabel()
+    {
+        var model = ActiveStore.State.Session.Model;
+        return model == Cst.TuiText.Ellipsis ? string.Empty : model;
+    }
+
+    // ---------------------------------------------------------------- picker
+
+    private bool HandlePickerKey(Key key)
+    {
+        if (key == Key.CursorUp)
+        {
+            _picker = _picker.Moved(-1);
+            RenderPicker();
+            return true;
+        }
+
+        if (key == Key.CursorDown)
+        {
+            _picker = _picker.Moved(1);
+            RenderPicker();
+            return true;
+        }
+
+        if (key == Key.Enter)
+        {
+            PickCurrent();
+            return true;
+        }
+
+        if (key == Key.Esc)
+        {
+            ClosePicker();
+            return true;
+        }
+
+        if (key == Key.Backspace)
+        {
+            var query = _picker.Query.Length > 0
+                ? _picker.Query[..^1]
+                : string.Empty;
+            _picker = _picker.WithQuery(query);
+            RenderPicker();
+            return true;
+        }
+
+        if (CtrlOf(key) || AltOf(key) || key == Key.Tab)
+        {
+            return true;
+        }
+
+        var grapheme = key.AsGrapheme;
+        if (!string.IsNullOrEmpty(grapheme) && grapheme.Length == 1 &&
+            !char.IsControl(grapheme[0]))
+        {
+            _picker = _picker.WithQuery(_picker.Query + grapheme);
+            RenderPicker();
+        }
+
+        return true;
+    }
+
+    private async Task OpenSessionPickerAsync()
+    {
+        IReadOnlyList<PickerItem> items;
+        try
+        {
+            var sessions = await turns.ListSessionsAsync(CancellationToken.None);
+            items =
+            [
+                .. sessions
+                    .OrderByDescending(session => session.UpdatedAt)
+                    .Select(session => new PickerItem(
+                        session.Id,
+                        string.IsNullOrWhiteSpace(session.Title)
+                            ? SessionTabs.ShortSessionId(session.Id)
+                            : session.Title,
+                        FormatSessionDetail(session.Model, session.UpdatedAt)))
+            ];
+        }
+        catch (Exception exception)
+        {
+            DispatchToStore(ActiveStore, new ErrorAction(
+                string.Empty, ErrorCodes.SessionFailure, exception.Message));
+            return;
+        }
+
+        if (items.Count == 0)
+        {
+            DispatchToStore(ActiveStore, new SystemAction(Cst.TuiText.NoSavedSessions));
+            return;
+        }
+
+        InvokeFromBackground(() =>
+        {
+            _input.Clear();
+            _picker = PickerState.OpenWith(
+                Cst.TuiText.SessionPickerTitle, PickerKind.Sessions, items);
+            RenderPicker();
+        });
+    }
+
+    private async Task OpenModelPickerAsync()
+    {
+        IReadOnlyList<PickerItem> items;
+        DispatchToStore(ActiveStore, new StatusAction(Cst.TuiText.ModelLoading));
+        try
+        {
+            var result = await turns.ListModelsAsync(_tabs.ActiveId, CancellationToken.None);
+            if (!result.Ok)
+            {
+                DispatchToStore(ActiveStore, new SystemAction(
+                    $"{Cst.TuiText.ModelPickerUnavailable} ({result.Error})"));
+                return;
+            }
+
+            var models = result.Models;
+            _lastModels = models;
+            items =
+            [
+                .. models.Select(model => new PickerItem(
+                    model.Name,
+                    model.Name,
+                    FormatModelDetail(model)))
+            ];
+        }
+        catch (Exception exception)
+        {
+            DispatchToStore(ActiveStore, new SystemAction(
+                $"{Cst.TuiText.ModelPickerUnavailable} ({exception.Message})"));
+            return;
+        }
+
+        if (items.Count == 0)
+        {
+            DispatchToStore(ActiveStore, new SystemAction(Cst.TuiText.ModelPickerEmpty));
+            return;
+        }
+
+        InvokeFromBackground(() =>
+        {
+            _input.Clear();
+            _picker = PickerState.OpenWith(
+                Cst.TuiText.ModelPickerTitle, PickerKind.Models, items);
+            RenderPicker();
+        });
+    }
+
+    private static string FormatModelDetail(ModelListEntry model)
+    {
+        var parts = new List<string>();
+        if (model.SizeBytes is { } bytes && bytes > 0)
+        {
+            parts.Add($"{bytes / (1024.0 * 1024.0 * 1024.0):0.0} GB");
+        }
+
+        if (!string.IsNullOrWhiteSpace(model.Quantization))
+        {
+            parts.Add(model.Quantization);
+        }
+
+        if (model.Active)
+        {
+            parts.Insert(0, Cst.TuiText.ActiveMarker);
+        }
+
+        return string.Join(Cst.TuiText.Separator, parts);
+    }
+
+    private static string FormatSessionDetail(string model, string updatedAt)
+    {
+        var parts = new List<string>();
+        if (DateTimeOffset.TryParse(updatedAt, out var timestamp))
+        {
+            parts.Add(timestamp.ToString("yyyy-MM-dd HH:mm:ss"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(model))
+        {
+            parts.Add(model);
+        }
+
+        return string.Join(Cst.TuiText.Separator, parts);
+    }
+
+    private void PickCurrent()
+    {
+        var item = _picker.Current;
+        if (item is null)
+        {
+            ClosePicker();
+            return;
+        }
+
+        var kind = _picker.Kind;
+        ClosePicker();
+
+        switch (kind)
+        {
+            case PickerKind.Sessions:
+                OpenSessionTab(item.Id, item.Label);
+                break;
+            case PickerKind.Models:
+                _ = SwitchModelAsync(item.Id);
+                break;
+        }
+    }
+
+    private void ClosePicker()
+    {
+        _picker = PickerState.Closed;
+        _menuOverlay.Visible = false;
+        _input.FocusField();
+    }
+
+    private void RenderPicker()
+    {
+        var items = _picker.VisibleItems;
+        var index = Math.Min(_picker.Index, Math.Max(items.Count - 1, 0));
+        var footer = _picker.Kind == PickerKind.Models
+            ? Cst.TuiText.ModelPickerFooter
+            : Cst.TuiText.PickerFooter;
+        _menuOverlay.Render(
+            _picker.Title,
+            string.Empty,
+            [.. items.Select(item =>
+                new CommandMenuItem(item.Id, string.Empty, item.Label, item.Right))],
+            index,
+            footer,
+            _picker.Query);
+        _menuOverlay.Visible = _picker.Open;
+    }
+
+    // ---------------------------------------------------------------- modelos
+
+    private async Task SwitchModelAsync(string model)
+    {
+        if (_tabs.ActiveId is not { } sessionId)
+        {
+            return;
+        }
+
+        var store = ActiveStore;
+        var correlationId = Guid.NewGuid().ToString("D");
+        _correlations[correlationId] = store;
+        try
+        {
+            await turns.SwitchModelAsync(sessionId, model, correlationId, CancellationToken.None);
+            ShowNotice(string.Format(
+                Cst.TuiText.ModelActiveNoticeTemplate,
+                model));
+        }
+        catch (Exception exception)
+        {
+            DispatchToStore(store, new ErrorAction(
+                correlationId, ErrorCodes.Internal, exception.Message));
+        }
+        finally
+        {
+            _correlations.Remove(correlationId);
+        }
+    }
+
+    private void CopySessionId()
+    {
+        if (_tabs.ActiveId is not { } sessionId)
+        {
+            return;
+        }
+
+        if (TryCopyToClipboard(sessionId))
+        {
+            ShowNotice(string.Format(
+                Cst.TuiText.CopiedTemplate, SessionTabs.ShortSessionId(sessionId)));
+        }
+    }
+
+    // ------------------------------------------------------------- renomear
+
+    /// <summary>BT-05c: aplica o novo título ao metadado persistido e à aba.</summary>
+    private async Task RenameActiveSessionAsync(string sessionId, string title)
+    {
+        // Mesmo teto dos títulos gerados automaticamente (SessionMetadata).
+        var truncated = title.Length > Cst.Limits.SessionTitleCharacters
+            ? title[..Cst.Limits.SessionTitleCharacters]
+            : title;
+        try
+        {
+            await turns.RenameSessionAsync(sessionId, truncated, CancellationToken.None);
+            _tabs = SessionTabs.OpenSession(_tabs, sessionId, truncated);
+            RenderTabs();
+            ShowNotice(string.Format(
+                Cst.TuiText.SessionRenamedTemplate, truncated));
+        }
+        catch (Exception exception)
+        {
+            DispatchToStore(ActiveStore, new ErrorAction(
+                string.Empty, ErrorCodes.SessionFailure, exception.Message));
+        }
+    }
+
     // ------------------------------------------------------------------- abas
+
+    private void NewTab()
+    {
+        // Paridade com a TUI TS: rascunho vazio é descartado ao abrir nova aba.
+        if (_tabs.ActiveId is { } active &&
+            _tabs.IsDraft(active) &&
+            ActiveStore.Messages.Count == 0)
+        {
+            RemoveTab(active);
+        }
+
+        NewDraftTab();
+    }
+
+    private void CloseTab()
+    {
+        if (_tabs.ActiveId is not { } sessionId)
+        {
+            return;
+        }
+
+        CloseTabById(sessionId);
+    }
+
+    private void CloseTabById(string sessionId)
+    {
+        if (!_tabs.IsDraft(sessionId))
+        {
+            // Paridade com a TUI TS: fechar aba de sessão salva a remove do host.
+            _ = DeleteSessionAsync(sessionId);
+        }
+
+        RemoveTab(sessionId);
+
+        if (_tabs.ActiveId is null)
+        {
+            NewDraftTab();
+            return;
+        }
+
+        RenderTabs();
+        RenderSession();
+        _input.FocusField();
+    }
+
+    private async Task DeleteSessionAsync(string sessionId)
+    {
+        try
+        {
+            await turns.DeleteSessionAsync(sessionId, CancellationToken.None);
+        }
+        catch
+        {
+            // A aba já saiu da view; falha de exclusão no host não trava a UI.
+        }
+    }
+
+    private void CycleTab(int delta)
+    {
+        if (_tabs.Tabs.Count <= 1)
+        {
+            return;
+        }
+
+        _tabs = SessionTabs.Cycle(_tabs, delta);
+        RenderTabs();
+        RenderSession();
+    }
+
+    private void OpenSessionTab(string sessionId, string label)
+    {
+        _tabs = SessionTabs.OpenSession(_tabs, sessionId, label);
+        StoreFor(sessionId);
+        RenderTabs();
+        RenderSession();
+        _ = InitializeSessionAsync(sessionId);
+        _input.FocusField();
+    }
+
+    /// <summary>
+    /// Boot (RF-11): restaura a sessão mais recente; sem sessões (ou em falha),
+    /// cria um draft inicializado ("conectando…" → "pronto").
+    /// </summary>
+    private async Task LoadInitialSessionAsync()
+    {
+        try
+        {
+            var sessions = await turns.ListSessionsAsync(CancellationToken.None);
+            var latest = sessions
+                .OrderByDescending(session => session.UpdatedAt)
+                .FirstOrDefault();
+            if (latest is not null)
+            {
+                var label = string.IsNullOrWhiteSpace(latest.Title)
+                    ? SessionTabs.ShortSessionId(latest.Id)
+                    : latest.Title;
+                _tabs = SessionTabs.OpenSession(_tabs, latest.Id, label);
+                StoreFor(latest.Id);
+                RenderTabs();
+                RenderSession();
+                await InitializeSessionAsync(latest.Id);
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            var sessionId = Guid.NewGuid().ToString("D");
+            _tabs = SessionTabs.CreateDraft(_tabs, sessionId, Cst.TuiText.NewSessionLabel);
+            var store = StoreFor(sessionId);
+            RenderTabs();
+            RenderSession();
+            DispatchToStore(store, new ErrorAction(
+                string.Empty, ErrorCodes.SessionFailure, exception.Message));
+            return;
+        }
+
+        NewDraftTab();
+        await InitializeActiveTabAsync();
+    }
 
     private void NewDraftTab()
     {
@@ -676,9 +1649,16 @@ public sealed class TuiApplication(
             return;
         }
 
-        _tabs = SessionTabs.Activate(_tabs, _tabs.Tabs[index]);
+        if (_tabs.ActiveId == _tabs.TabAt(index))
+        {
+            return;
+        }
+
+        _tabs = SessionTabs.Activate(_tabs, _tabs.TabAt(index));
         RenderTabs();
         RenderSession();
+        _ = InitializeActiveTabAsync();
+        _input.FocusField();
     }
 
     private void CloseTabAt(int index)
@@ -688,34 +1668,7 @@ public sealed class TuiApplication(
             return;
         }
 
-        var sessionId = _tabs.Tabs[index];
-        var isDraft = _tabs.IsDraft(sessionId);
-        RemoveTab(sessionId);
-
-        if (!isDraft)
-        {
-            // Sessão real: some do host; a falha não trava a UI (aba já saiu).
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await turns.DeleteSessionAsync(sessionId, CancellationToken.None);
-                }
-                catch
-                {
-                    // Melhor esforço: o host pode já não ter a sessão.
-                }
-            });
-        }
-
-        if (_tabs.Tabs.Count == 0)
-        {
-            NewDraftTab();
-            return;
-        }
-
-        RenderTabs();
-        RenderSession();
+        CloseTabById(_tabs.TabAt(index));
     }
 
     private void RemoveTab(string sessionId)
@@ -777,7 +1730,8 @@ public sealed class TuiApplication(
         _status.Update(
             state,
             _tabs.LabelOf(_tabs.ActiveId ?? string.Empty) ?? string.Empty,
-            _environmentLabel);
+            _environmentLabel,
+            _notice);
         _input.UpdateHint(state.Session.Agent, state.Session.Model, state.Status);
         _approval.Update(state.PendingToolRequest);
         if (_root is not null)

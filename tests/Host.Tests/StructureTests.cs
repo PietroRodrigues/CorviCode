@@ -29,6 +29,7 @@ public class StructureTests
             "src/Tui/Views/CommandMenuView.cs",
             "src/Tui/Services/TuiEventSink.cs",
             "src/Tui/Services/EnvironmentLabelProvider.cs",
+            "src/Tui/Services/HostLogReader.cs",
             "src/Cli/CliEventSink.cs",
             "src/Cli/CliRepl.cs",
             "src/Cli/CliApplication.cs",
