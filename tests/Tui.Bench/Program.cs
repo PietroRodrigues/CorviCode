@@ -15,6 +15,15 @@
 //     --prompt "texto"
 //     --width 100
 //     --timeout 180
+//     --cancel-after-ms N   cancela o turno N ms após o 1º fragmento
+//                           (cenário D do FIX_TUI: cancelamento)
+//
+// Cenários manuais do FIX_TUI (Etapa 6):
+//   D — cancelamento:  --cancel-after-ms 1000
+//   B — resposta longa: --prompt "conto extenso..." (as métricas de terços
+//       mostram a degradação progressiva do render)
+//   G — ferramentas:    --prompt "Use a ferramenta edit_file..." (o bench
+//       aprova automaticamente e reporta requests/results)
 //
 // Saída: relatório em texto (parser simples linha a linha).
 
@@ -47,17 +56,23 @@ public static class Program
             return 1;
         }
 
-        // Sessões e log isolados do repositório real.
+        // Sessões, log e workspace isolados do repositório real: o cenário G
+        // (edit_file) escreve dentro do workspace do bench, nunca no repo.
         var isolation = Path.Combine(Path.GetTempPath(), "corvicode-tui-bench", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(isolation);
         Environment.SetEnvironmentVariable(Cst.Env.PiSessionDir, Path.Combine(isolation, "sessions"));
         Environment.SetEnvironmentVariable(Cst.Env.PiHostLog, Path.Combine(isolation, "host.log"));
+        Environment.SetEnvironmentVariable(Cst.Env.PiWorkspace, Path.Combine(isolation, "workspace"));
+        Directory.CreateDirectory(Path.Combine(isolation, "workspace"));
 
         try
         {
-            return options.Mode == BenchMode.Raw
-                ? await RunRawAsync(options)
-                : await RunPipelineAsync(options);
+            return options.Mode switch
+            {
+                BenchMode.Raw => await RunRawAsync(options),
+                BenchMode.SelfTest => RunSelfTest(),
+                _ => await RunPipelineAsync(options)
+            };
         }
         finally
         {
@@ -139,17 +154,24 @@ public static class Program
         };
 
         // Aprova ferramentas automaticamente: o bench não pode travar
-        // aguardando decisão humana.
+        // aguardando decisão humana. O delay simula a latência humana real:
+        // o coordenador registra a decisão pendente logo após publicar o
+        // ToolRequest — um Decide síncrono (dentro do publish) perderia essa
+        // corrida. Na TUI real a aprovação chega via UI, jamais nesta corrida.
         recorder.OnToolRequest = id =>
         {
-            try
+            _ = Task.Run(async () =>
             {
-                turns.Decide(id, true);
-            }
-            catch
-            {
-                // Decisão pode chegar após o turno; irrelevante para a medição.
-            }
+                try
+                {
+                    await Task.Delay(250);
+                    turns.Decide(id, true);
+                }
+                catch
+                {
+                    // Decisão pode chegar após o turno; irrelevante para a medição.
+                }
+            });
         };
 
         var correlationId = Guid.NewGuid().ToString("D");
@@ -175,18 +197,82 @@ public static class Program
             }
         }, cancellationToken);
 
+        // Token do turno (como o cts da TUI): o cancelamento do cenário D
+        // cancela apenas o turno, não o harness.
+        using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        // Cenário D (FIX_TUI): cancela o turno N ms após o 1º fragmento —
+        // espelha o Esc/Ctrl+C da TUI (CancelAction + cancel do token).
+        if (options.CancelScenario)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await metrics.FirstDeltaAsync;
+                    if (options.CancelAfterMs > 0)
+                    {
+                        await Task.Delay(options.CancelAfterMs);
+                    }
+
+                    // Pelo mesmo motivo do Submit: o CancelAction entra pela
+                    // fila (serialização da "UI"), nunca da thread do pool.
+                    if (!queue.IsAddingCompleted)
+                    {
+                        queue.Add(() => store.Dispatch(new CancelAction(correlationId)));
+                    }
+
+                    turnCts.Cancel();
+                }
+                catch (OperationCanceledException)
+                {
+                    // Turno concluído antes do cancelamento: nada a fazer.
+                }
+            });
+        }
+
+        // Espera o consumidor aplicar o Submit (serialização da "UI").
+        static async Task<bool> WaitForAppliedAsync(Func<bool> condicao, int timeoutMs = 5000)
+        {
+            var deadline = Environment.TickCount64 + timeoutMs;
+            while (!condicao() && Environment.TickCount64 < deadline)
+            {
+                await Task.Delay(10);
+            }
+
+            return condicao();
+        }
+
         var sw0 = Stopwatch.StartNew();
         try
         {
             await turns.InitializeAsync(sessionId, initCorrelationId, cancellationToken);
             metrics.MarkInitialize();
 
-            store.Dispatch(new SubmitAction(
-                correlationId, options.Prompt, DateTimeOffset.UtcNow.UtcTicks));
+            // O Submit entra pela MESMA fila do consumidor: na TUI real todo
+            // Dispatch do store é serializado na thread de UI (sink via
+            // Application.Invoke + handlers na UI). Despachar da main thread
+            // em paralelo ao consumidor provoca lost update no SessionStore
+            // (Reduce lê estado velho e sobrescreve o Submit — anomalia
+            // intermitente observada nos cenários longos).
+            queue.Add(() => store.Dispatch(new SubmitAction(
+                correlationId, options.Prompt, DateTimeOffset.UtcNow.UtcTicks)));
+
+            var submitApplied = await WaitForAppliedAsync(
+                () => store.State.ActiveCorrelationId == correlationId);
             metrics.MarkSubmit(sw0.Elapsed.TotalMilliseconds);
 
-            await turns.RunTurnAsync(sessionId, options.Prompt, correlationId, cancellationToken);
+            Console.WriteLine(
+                $"[diag] submit aplicado: {submitApplied} " +
+                $"(Busy={store.State.Busy} msgs={store.State.Messages.Count} " +
+                $"renders={metrics.Renders})");
+
+            await turns.RunTurnAsync(sessionId, options.Prompt, correlationId, turnCts.Token);
             metrics.MarkTurnCompleted(sw0.Elapsed.TotalMilliseconds);
+
+            Console.WriteLine(
+                $"[diag] pós-turno: Busy={store.State.Busy} msgs={store.State.Messages.Count} " +
+                $"renders={metrics.Renders} ações={metrics.Actions} fragmentos={metrics.Fragments}");
         }
         catch (OperationCanceledException)
         {
@@ -202,8 +288,55 @@ public static class Program
             await consumer;
         }
 
-        PrintPipelineReport(options, configuration, metrics, sw0.Elapsed.TotalMilliseconds);
-        return metrics.TurnCompletedMs is null ? 2 : 0;
+        // Cenário D — validação pós-cancelamento: fila drenada, store ocioso,
+        // bolha fechada com marcador [cancelado] e nenhuma atualização pendente.
+        var cancelValidation = options.CancelScenario
+            ? await ValidateCancellationAsync(store, metrics)
+            : null;
+
+        PrintPipelineReport(options, configuration, metrics, sw0.Elapsed.TotalMilliseconds,
+            cancelValidation, store);
+
+        // Exit code: 2 = turno não completou; 3 = validação do cenário D falhou.
+        if (metrics.TurnCompletedMs is null)
+        {
+            return 2;
+        }
+
+        return cancelValidation?.Passed == false ? 3 : 0;
+    }
+
+    /// <summary>
+    /// Valida o estado pós-cancelamento (cenário D): após o turno encerrar e a
+    /// fila drenar, o store fica ocioso, a bolha fecha com [cancelado] e não
+    /// surge nenhuma render residual.
+    /// </summary>
+    private static async Task<CancelValidation> ValidateCancellationAsync(
+        SessionStore store,
+        PipelineMetrics metrics)
+    {
+        await Task.Delay(300);
+        var idle = store.State.ActiveCorrelationId is null;
+        var rendersAtDrain = metrics.Renders;
+        var last = store.Messages.Count > 0 ? store.Messages[^1] : null;
+        var bubbleClosed = last is { Streaming: false };
+        var hasMarker = last is not null &&
+                        last.Text.Contains(Cst.TuiStatus.CancelledMarker, StringComparison.Ordinal);
+
+        // Janela extra: nenhuma ação residual pode gerar render após o drena.
+        await Task.Delay(300);
+        var noPendingRenders = metrics.Renders == rendersAtDrain;
+
+        return new CancelValidation(idle, bubbleClosed, hasMarker, noPendingRenders);
+    }
+
+    private sealed record CancelValidation(
+        bool Idle,
+        bool BubbleClosed,
+        bool HasCancelledMarker,
+        bool NoPendingRenders)
+    {
+        public bool Passed => Idle && BubbleClosed && HasCancelledMarker && NoPendingRenders;
     }
 
     // ------------------------------------------------------------------ raw
@@ -271,18 +404,61 @@ public static class Program
         return 0;
     }
 
+    // ------------------------------------------------------------- selftest
+
+    /// <summary>
+    /// Validação em nível de store (sem Ollama/UI): Submit + N deltas + Final
+    /// devem produzir N+2 mudanças de estado e acumular o texto na bolha —
+    /// isola reducer/store do pipeline de eventos (diagnóstico do cen. B).
+    /// </summary>
+    private static int RunSelfTest()
+    {
+        var store = new SessionStore();
+        var stateChanges = 0;
+        store.StateChanged += _ => stateChanges++;
+
+        var cid = Guid.NewGuid().ToString("D");
+        const int fragments = 50;
+
+        store.Dispatch(new SubmitAction(cid, "prompt de teste", DateTimeOffset.UtcNow.UtcTicks));
+        for (var i = 0; i < fragments; i++)
+        {
+            store.Dispatch(new StreamDeltaAction(cid, $"fragment{i} "));
+        }
+
+        store.Dispatch(new StreamFinalAction(cid, DateTimeOffset.UtcNow.UtcTicks));
+
+        var last = store.Messages[^1];
+        var expectedText = string.Concat(
+            Enumerable.Range(0, fragments).Select(i => $"fragment{i} "));
+        var textOk = last.Text == expectedText;
+        var closedOk = !last.Streaming;
+        var changesOk = stateChanges == fragments + 2;
+
+        Console.WriteLine("=== Tui.Bench — selftest (store/reducer) ===");
+        Console.WriteLine($"Mudanças de estado:  {stateChanges} (esperado {fragments + 2})");
+        Console.WriteLine($"Texto acumulado:     {(textOk ? "OK" : $"FALHOU ({last.Text.Length} chars)")}");
+        Console.WriteLine($"Bolha fechada:       {(closedOk ? "OK" : "FALHOU")}");
+        var passed = textOk && closedOk && changesOk;
+        Console.WriteLine($"RESULTADO:           {(passed ? "PASSOU" : "FALHOU")}");
+        return passed ? 0 : 1;
+    }
+
     // ------------------------------------------------------------- relatório
 
     private static void PrintPipelineReport(
         BenchOptions options,
         HostConfiguration configuration,
         PipelineMetrics metrics,
-        double wallMs)
+        double wallMs,
+        CancelValidation? cancelValidation,
+        SessionStore store)
     {
         Console.WriteLine("=== Tui.Bench — modo pipeline (comportamento atual da TUI) ===");
         Console.WriteLine($"Modelo:              {configuration.Ollama.Model}");
         Console.WriteLine($"NumCtx:              {configuration.Ollama.NumCtx}");
         Console.WriteLine($"Largura do chat:     {options.Width}");
+        Console.WriteLine($"Cenário:             {DescribeScenario(options)}");
         Console.WriteLine($"Prompt:              \"{options.Prompt}\"");
         Console.WriteLine();
         Console.WriteLine("-- Geração (Core -> eventos) --");
@@ -290,7 +466,13 @@ public static class Program
         Console.WriteLine($"Total até Final:     {Fmt(metrics.FinalEventMs)}");
         Console.WriteLine($"Fragmentos:          {metrics.Fragments} ({metrics.Chars} chars)");
         Console.WriteLine($"Métricas de contexto:{metrics.ContextEvents} eventos");
-        Console.WriteLine($"Ferramentas:         {metrics.ToolRequests} requests / {metrics.ToolResults} results");
+        Console.WriteLine($"Ferramentas:         {metrics.ToolRequests} requests / " +
+                          $"{metrics.ToolResults} results ({metrics.ToolResultsOk} ok)");
+        if (metrics.ToolNames.Count > 0)
+        {
+            Console.WriteLine($"Tools:               {string.Join(", ", metrics.ToolNames.Distinct())}");
+        }
+
         Console.WriteLine($"Erros:               {metrics.Errors}");
         Console.WriteLine();
         Console.WriteLine("-- Apresentação (eventos -> UI simulada) --");
@@ -305,11 +487,27 @@ public static class Program
         Console.WriteLine($"Tempo total render:  {Fmt(metrics.RenderTotalMs)}" +
                           $" (média {FmtRate(metrics.Renders, metrics.RenderTotalMs)} renders/s," +
                           $" máx {Fmt(metrics.RenderMaxMs)})");
+        PrintRenderThirds(metrics);
         Console.WriteLine($"Tempo total ações:   {Fmt(metrics.ActionTotalMs)}");
         if (metrics.FinalEventMs is { } final && metrics.LastRenderMs is { } lastRender)
         {
             Console.WriteLine($"Último render:      {Fmt(lastRender)}" +
                               $" (atraso pós-Final: {Fmt(lastRender - final)})");
+        }
+
+        // Diagnóstico: o texto dos deltas realmente chegou ao store?
+        var storeChars = store.Messages.Count > 0 ? store.Messages[^1].Text.Length : 0;
+        Console.WriteLine($"Texto no store:      {storeChars} chars (fragmentos: {metrics.Chars})");
+
+        if (cancelValidation is not null)
+        {
+            Console.WriteLine();
+            Console.WriteLine("-- Validação cancelamento (cenário D) --");
+            Console.WriteLine($"Store ocioso:         {(cancelValidation.Idle ? "OK" : "FALHOU")}");
+            Console.WriteLine($"Bolha fechada:        {(cancelValidation.BubbleClosed ? "OK" : "FALHOU")}");
+            Console.WriteLine($"Marcador [cancelado]: {(cancelValidation.HasCancelledMarker ? "OK" : "FALHOU")}");
+            Console.WriteLine($"Sem renders pendentes:{(cancelValidation.NoPendingRenders ? " OK" : " FALHOU")}");
+            Console.WriteLine($"RESULTADO:            {(cancelValidation.Passed ? "PASSOU" : "FALHOU")}");
         }
 
         Console.WriteLine();
@@ -326,6 +524,49 @@ public static class Program
         }
 
         Console.WriteLine($"Wall total:          {Fmt(wallMs)}");
+    }
+
+    private static string DescribeScenario(BenchOptions options)
+    {
+        if (options.CancelScenario)
+        {
+            return $"cancelamento {options.CancelAfterMs} ms após o 1º fragmento";
+        }
+
+        return options.Prompt == BenchOptions.DefaultPrompt ? "normal" : "personalizado";
+    }
+
+    /// <summary>
+    /// Terços do turno (início/meio/fim): média de render por terço e nº de
+    /// mensagens — evidencia (ou não) a degradação progressiva com o histórico
+    /// (cenário B do FIX_TUI).
+    /// </summary>
+    private static void PrintRenderThirds(PipelineMetrics metrics)
+    {
+        var samples = metrics.RenderSamples;
+        if (samples.Count < 9)
+        {
+            return;
+        }
+
+        var third = samples.Count / 3;
+        PrintThird("início", samples.Take(third));
+        PrintThird("meio", samples.Skip(third).Take(third));
+        PrintThird("fim", samples.Skip(third * 2));
+    }
+
+    private static void PrintThird(string label, IEnumerable<(double Ms, int Messages)> samples)
+    {
+        var list = samples.ToList();
+        if (list.Count == 0)
+        {
+            return;
+        }
+
+        var avgMs = list.Average(sample => sample.Ms);
+        var avgMsgs = list.Average(sample => (double)sample.Messages);
+        Console.WriteLine($"  Render terço {label,-6}: {avgMs,6:0.00} ms média" +
+                          $" ({avgMsgs:0} msgs, n={list.Count})");
     }
 
     private static string Fmt(double? milliseconds) =>
@@ -345,6 +586,9 @@ public static class Program
     private sealed class PipelineMetrics
     {
         private long _ticksAtStart;
+        private readonly TaskCompletionSource _firstDelta =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly List<(double Ms, int Messages)> _renderSamples = [];
 
         public double? FirstDeltaMs { get; private set; }
         public double? FinalEventMs { get; private set; }
@@ -359,10 +603,20 @@ public static class Program
         public int ContextEvents { get; private set; }
         public int ToolRequests { get; private set; }
         public int ToolResults { get; private set; }
+        public int ToolResultsOk { get; private set; }
         public int Errors { get; private set; }
         public int Actions { get; private set; }
         public int ActionErrors { get; private set; }
         public int Renders { get; private set; }
+
+        /// <summary>Tools solicitadas no turno (cenário G).</summary>
+        public List<string> ToolNames { get; } = [];
+
+        /// <summary>Sinalizado no primeiro fragmento (gancho do cenário D).</summary>
+        public Task FirstDeltaAsync => _firstDelta.Task;
+
+        /// <summary>Amostras de render (ms + nº de mensagens) para os terços.</summary>
+        public IReadOnlyList<(double Ms, int Messages)> RenderSamples => _renderSamples;
 
         public void MarkSubmit(double ms) => _ = ms;
 
@@ -370,7 +624,11 @@ public static class Program
 
         public void MarkTurnCompleted(double wallMs) => TurnCompletedMs = wallMs;
 
-        public void OnFirstDelta(double ms) => FirstDeltaMs ??= ms;
+        public void OnFirstDelta(double ms)
+        {
+            FirstDeltaMs ??= ms;
+            _firstDelta.TrySetResult();
+        }
 
         public void OnDelta(string text)
         {
@@ -382,9 +640,20 @@ public static class Program
 
         public void OnContextMetrics() => ContextEvents++;
 
-        public void OnToolRequest() => ToolRequests++;
+        public void OnToolRequest(string name)
+        {
+            ToolRequests++;
+            ToolNames.Add(name);
+        }
 
-        public void OnToolResult() => ToolResults++;
+        public void OnToolResult(bool ok)
+        {
+            ToolResults++;
+            if (ok)
+            {
+                ToolResultsOk++;
+            }
+        }
 
         public void OnError() => Errors++;
 
@@ -406,6 +675,7 @@ public static class Program
             RenderTotalMs += ms;
             RenderMaxMs = Math.Max(RenderMaxMs, ms);
             LastRenderMs = ElapsedMs();
+            _renderSamples.Add((ms, messages.Count));
 
             if (FirstTextRenderMs is null &&
                 messages is { Count: > 0 } &&
@@ -462,12 +732,15 @@ public static class Program
                     break;
 
                 case EventTypes.ToolRequest when payload is ToolRequest request:
-                    metrics.OnToolRequest();
+                    metrics.OnToolRequest(request.Name);
                     OnToolRequest?.Invoke(request.ToolRequestId);
                     break;
 
-                case EventTypes.ToolResult:
-                    metrics.OnToolResult();
+                case EventTypes.ToolResult when payload is ToolResult result:
+                    metrics.OnToolResult(result.Ok);
+                    var detail = result.Text.Length > 200 ? result.Text[..200] : result.Text;
+                    Console.WriteLine(
+                        $"[bench] tool_result {result.Name} ok={result.Ok}: {detail}");
                     break;
 
                 case EventTypes.ErrorEvent when payload is ErrorInfo error:
@@ -485,13 +758,21 @@ public static class Program
     private enum BenchMode
     {
         Pipeline,
-        Raw
+        Raw,
+        SelfTest
     }
 
-    private sealed record BenchOptions(BenchMode Mode, string Prompt, int Width, int TimeoutSeconds)
+    private sealed record BenchOptions(
+        BenchMode Mode,
+        string Prompt,
+        int Width,
+        int TimeoutSeconds,
+        int CancelAfterMs)
     {
         public const string DefaultPrompt =
             "Escreva um parágrafo curto e criativo sobre um robô que aprende a pintar quadros.";
+
+        public bool CancelScenario => CancelAfterMs >= 0;
 
         public static BenchOptions? Parse(string[] args)
         {
@@ -499,15 +780,19 @@ public static class Program
             var prompt = DefaultPrompt;
             var width = 100;
             var timeout = 180;
+            var cancelAfterMs = -1;
 
             for (var i = 0; i < args.Length; i++)
             {
                 switch (args[i])
                 {
                     case "--mode" when i + 1 < args.Length:
-                        mode = args[++i].Equals("raw", StringComparison.OrdinalIgnoreCase)
-                            ? BenchMode.Raw
-                            : BenchMode.Pipeline;
+                        mode = args[++i].ToLowerInvariant() switch
+                        {
+                            "raw" => BenchMode.Raw,
+                            "selftest" => BenchMode.SelfTest,
+                            _ => BenchMode.Pipeline
+                        };
                         break;
 
                     case "--prompt" when i + 1 < args.Length:
@@ -526,6 +811,12 @@ public static class Program
                         i++;
                         break;
 
+                    case "--cancel-after-ms" when i + 1 < args.Length &&
+                                                  int.TryParse(args[i + 1], out var parsedCancel):
+                        cancelAfterMs = Math.Clamp(parsedCancel, 0, 600_000);
+                        i++;
+                        break;
+
                     case "--help" or "-h":
                         PrintUsage();
                         return null;
@@ -537,11 +828,12 @@ public static class Program
                 }
             }
 
-            return new BenchOptions(mode, prompt, width, timeout);
+            return new BenchOptions(mode, prompt, width, timeout, cancelAfterMs);
         }
 
         private static void PrintUsage() =>
             Console.WriteLine(
-                "Uso: Tui.Bench [--mode pipeline|raw] [--prompt \"...\"] [--width N] [--timeout seg]");
+                "Uso: Tui.Bench [--mode pipeline|raw] [--prompt \"...\"] [--width N] " +
+                "[--timeout seg] [--cancel-after-ms N]");
     }
 }
