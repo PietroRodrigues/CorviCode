@@ -1,6 +1,6 @@
 name: CI
 
-# Apenas integração contínua: push em main e Pull Requests para main.
+# Apenas integração contínua: push em main, Pull Requests para main e execução manual.
 # Tags v* e publicação são tratadas exclusivamente por release.yml.
 # A branch master não existe neste repositório.
 on:
@@ -8,6 +8,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
