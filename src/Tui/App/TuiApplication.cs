@@ -57,8 +57,15 @@ public sealed class TuiApplication(
     private readonly StatusBarView _status = new();
     private readonly ApprovalView _approval = new();
 
-    // Overlay do menu "/" — portado para o layout; a fiação é RF-13.
+    // Painel do menu "/" e dos seletores (sessões/info) — desde o
+    // FIX_TUI_MENU §4 participa do fluxo vertical real (chat cede e recupera
+    // espaço), e não é mais overlay sobre o chat; a fiação é RF-13.
     private readonly CommandMenuView _menuOverlay = new();
+
+    // Notificação temporária não modal no canto superior direito
+    // (FIX_TUI_MENU §8): administrada pelo App (timer único reiniciável,
+    // referência ShowNotice); complementar às notificações da StatusBar.
+    private readonly ToastView _toast = new();
 
     private readonly EnvironmentLabelProvider _environment = new();
 
@@ -71,6 +78,7 @@ public sealed class TuiApplication(
     private Window _root = null!;
     private Timer? _thinkingTimer;
     private Timer? _noticeTimer;
+    private Timer? _toastTimer;
     private string _thinking = string.Empty;
     private int _thinkingFrame;
     private long _lastCtrlCMs;
@@ -238,6 +246,15 @@ public sealed class TuiApplication(
         // da view raiz é iniciada.
         _app.SessionBegun += OnSessionBegun;
 
+        // Redimensionamento do terminal (FIX_TUI_MENU §4): o menu dinâmico
+        // tem altura fixada por âncora — ao mudar a geometria, o painel
+        // aberto é re-renderizado (MenuRowsForHeight recalcula as linhas,
+        // preservando o piso do chat e o cromo do menu).
+        if (_app.Driver is { } driver)
+        {
+            driver.SizeChanged += OnDriverSizeChanged;
+        }
+
         try
         {
             _uiRunning = true;
@@ -261,8 +278,20 @@ public sealed class TuiApplication(
             _thinkingTimer = null;
             _noticeTimer?.Dispose();
             _noticeTimer = null;
+
+            // Toast (§8): o encerramento cancela e descarta o timer; o
+            // guard _shutdownStarted impede callbacks atrasados de tocar a
+            // view depois do dispose do driver.
+            _toastTimer?.Dispose();
+            _toastTimer = null;
+
             _app.SessionBegun -= OnSessionBegun;
             Console.CancelKeyPress -= onCancel;
+
+            if (_app.Driver is { } disposedDriver)
+            {
+                disposedDriver.SizeChanged -= OnDriverSizeChanged;
+            }
 
             // Cancelamento dos turnos ativos (snapshot sob lock — seguro
             // mesmo com fluxos finalizando em paralelo). Os CTS NÃO são
@@ -334,6 +363,32 @@ public sealed class TuiApplication(
     private void OnSessionBegun(object? sender, SessionTokenEventArgs _) =>
         _input.FocusField();
 
+    /// <summary>
+    /// Redimensionamento do terminal (FIX_TUI_MENU §4): reancora o painel
+    /// aberto com a geometria nova — a altura dinâmica do menu é recalculada
+    /// (MenuRowsForHeight) preservando o piso do chat e o cromo. O evento
+    /// chega na thread do monitor do driver: o re-render só acontece na UI
+    /// (após o encerramento o guard descarta — nenhum callback toca views
+    /// depois do dispose).
+    /// </summary>
+    private void OnDriverSizeChanged(object? sender, EventArgs e)
+    {
+        InvokeFromBackground(() =>
+        {
+            _root.SetNeedsLayout();
+            _app?.LayoutAndDraw(true);
+
+            if (_menu.Open)
+            {
+                RenderMenu();
+            }
+            else if (_picker.Open)
+            {
+                RenderPicker();
+            }
+        });
+    }
+
     private void BuildViews()
     {
         _root = new Window
@@ -343,7 +398,8 @@ public sealed class TuiApplication(
         };
 
         TerminalGuiLayout.Apply(
-            _root, _tabBar, _chat, _input, _status, _approval, _menuOverlay);
+            _root, _tabBar, _chat, _input, _status, _approval,
+            _menuOverlay, _toast);
 
         _input.FocusField();
     }
@@ -685,8 +741,10 @@ public sealed class TuiApplication(
 
         if (text.Equals(Cst.TuiText.ModelCommand, StringComparison.OrdinalIgnoreCase))
         {
-            CloseMenu();
-            StartDetached(() => OpenModelPickerAsync());
+            // FIX_TUI_MENU §6: /model abre o MESMO menu integrado — a
+            // listagem real vive dentro do CommandMenuView, não em um
+            // seletor independente.
+            OpenModelListMenu();
             return true;
         }
 
@@ -713,7 +771,8 @@ public sealed class TuiApplication(
     {
         if (argument.Length == 0)
         {
-            StartDetached(() => OpenModelPickerAsync());
+            // FIX_TUI_MENU §6: /model sem argumento abre a lista integrada.
+            OpenModelListMenu();
             return;
         }
 
@@ -1055,9 +1114,19 @@ public sealed class TuiApplication(
             return;
         }
 
-        var query = value.StartsWith(Cst.TuiText.Slash, StringComparison.Ordinal)
-            ? value[Cst.TuiText.Slash.Length..]
-            : value;
+        // FIX_TUI_MENU §5: o menu vive do "/" no campo — apagá-lo (ou
+        // substituir o texto por algo sem o prefixo, como num select-all +
+        // delete) fecha o menu imediatamente e devolve o espaço ao chat.
+        if (!value.StartsWith(Cst.TuiText.Slash, StringComparison.Ordinal))
+        {
+            CloseMenu();
+            return;
+        }
+
+        // O texto após "/" é a pesquisa; o índice reinicia a cada mudança
+        // (reducer MenuQueryAction), e o Backspace atualiza na hora via
+        // ValueChanged.
+        var query = value[Cst.TuiText.Slash.Length..];
         _menu = CommandMenu.Reduce(_menu, new MenuQueryAction(query));
         RenderMenu();
     }
@@ -1072,10 +1141,20 @@ public sealed class TuiApplication(
     private void CloseMenu()
     {
         _menu = CommandMenuState.Closed;
-        _menuOverlay.Visible = false;
+        AnchorPanel(visible: false, itemRows: 0);
         _input.Clear();
         _input.FocusField();
     }
+
+    /// <summary>
+    /// Ancoragem do painel compartilhado (menu "/" e seletores) no fluxo
+    /// vertical: abrir reduz o chat, fechar devolve o espaço
+    /// (FIX_TUI_MENU §4). O orçamento de linhas é calculado pelo layout
+    /// (<see cref="TerminalGuiLayout.MenuRowsForHeight"/>), que preserva o
+    /// piso do chat e o cromo do menu em telas pequenas.
+    /// </summary>
+    private void AnchorPanel(bool visible, int itemRows) =>
+        TerminalGuiLayout.AnchorMenu(_root, _approval, _menuOverlay, visible, itemRows);
 
     private void SetInputSlash()
     {
@@ -1094,6 +1173,33 @@ public sealed class TuiApplication(
     {
         var before = _menu;
         _menu = CommandMenu.Reduce(_menu, new MenuEnterAction());
+
+        // FIX_TUI_MENU §6: "Selecionar modelo" não sai mais do menu — a
+        // solicitação de listagem é consumida uma única vez aqui e o I/O
+        // roda em StartDetached (nunca bloqueia a UI); o menu permanece
+        // aberto exibindo o carregamento.
+        if (_menu.Models.ListingRequested)
+        {
+            if (!CommandMenu.SamePath(before, _menu))
+            {
+                // Entrou na lista: o campo volta a "/" (filtro recomeça).
+                SetInputSlash();
+            }
+
+            StartModelListing();
+            return;
+        }
+
+        // Modelo confirmado dentro da lista: troca consumida uma única vez,
+        // menu fechado (fluxo de seleção) e a operação existente de troca
+        // reutilizada (SwitchModelAsync: sessão + confirmação + erro).
+        if (_menu.Models.PendingSwitch is { } model)
+        {
+            _menu = CommandMenu.Reduce(_menu, new MenuModelSwitchConsumedAction());
+            CloseMenu();
+            StartDetached(() => SwitchModelAsync(model));
+            return;
+        }
 
         if (_menu.Open)
         {
@@ -1139,11 +1245,16 @@ public sealed class TuiApplication(
 
         if (key == Key.Enter || key == Key.CursorRight)
         {
-            if (TryRunSlashCommand(_input.Value))
-            {
-                return true;
-            }
-
+            // FIX_TUI_MENU §5: com o menu aberto o texto no campo é a
+            // pesquisa — Enter/→ confirmam o item destacado (descem de nível
+            // ou registram a pendência) e nunca executam o texto como
+            // comando/prompt. Comandos diretos (/sair, /clear, /help,
+            // /model ...) seguem o fluxo de envio com o menu fechado
+            // (OnSubmitted → TryRunSlashCommand); a filtragem da árvore
+            // também alcança os caminhos de comando (ex.: "session/new").
+            // Antes, TryRunSlashCommand interceptava o Enter (o valor é
+            // sempre "/..."), tornava MenuEnter inalcançável e o item
+            // destacado nunca confirmava.
             MenuEnter();
             return true;
         }
@@ -1191,8 +1302,10 @@ public sealed class TuiApplication(
                 _app?.RequestStop();
                 break;
             case MenuActionKind.SetDefaultModel:
-                ShowInfo(string.Format(
-                    Cst.TuiText.DefaultModelInfoTemplate, turns.DefaultModel));
+                // TODO(FIX_TUI_MENU §7): persistência de "modelo padrão" não
+                // existe no Core — não apresentar a ação como concluída até
+                // existir integração real.
+                ShowComingSoon();
                 break;
             case MenuActionKind.RenameSession:
                 // BT-05c: só sessão persistida tem metadado para renomear;
@@ -1318,7 +1431,13 @@ public sealed class TuiApplication(
             Cst.TuiText.DefaultModelInfoTemplate, turns.DefaultModel),
         "status" => string.Format(
             Cst.TuiText.ProviderStatusTemplate, configuration.Ollama.BaseUrl),
-        "pull" => Cst.TuiText.PullInfo,
+        // TODO(FIX_TUI_MENU §7): download de modelos não é operação do
+        // produto (não iniciar operações inexistentes) — "Em breve" em vez
+        // de simular.
+        "pull" => string.Join(
+            Cst.TuiText.NewLine,
+            Cst.TuiText.ComingSoonTitle,
+            Cst.TuiText.ComingSoonMessage),
         "endpoint" => string.Format(
             Cst.TuiText.EndpointInfoTemplate, configuration.Ollama.BaseUrl),
         "prompt" => Cst.TuiText.AgentPromptInfo,
@@ -1339,29 +1458,59 @@ public sealed class TuiApplication(
         switch (source)
         {
             case MenuSelectionSource.LocalModels:
-                StartDetached(() => OpenModelPickerAsync());
+                // FIX_TUI_MENU §6 (defensivo): a seleção de modelos vive
+                // dentro do menu — uma pendência residual abre a lista
+                // integrada, nunca um seletor independente.
+                OpenModelListMenu();
                 break;
-            case MenuSelectionSource.Agents:
-                ShowStaticPicker(
-                    Cst.TuiMenu.AgentsRoot,
-                    [
-                        new PickerItem(
-                            configuration.Agent.AgentName,
-                            configuration.Agent.AgentName,
-                            Cst.TuiText.ActiveMarker)
-                    ]);
-                break;
+
+            // TODO(FIX_TUI_MENU §7): Provedores e Agentes não têm integração
+            // real — não há troca de provider/agente exposta pelo Core. Até
+            // existir, apresentam "Em breve": nunca simulam conexão, nunca
+            // alteram o provedor/agente ativo ficticiamente. O status real
+            // permanece consultável (/modelos/providers/status) e o agente
+            // ativo é informação de configuração (/agents/rules/*).
             case MenuSelectionSource.Providers:
-                ShowStaticPicker(
-                    Cst.TuiMenu.Providers,
-                    [
-                        new PickerItem(
-                            Cst.Providers.Ollama,
-                            Cst.TuiText.ProviderLocalLabel,
-                            Cst.TuiText.ActiveMarker)
-                    ]);
+            case MenuSelectionSource.Agents:
+                ShowComingSoon();
                 break;
         }
+    }
+
+    /// <summary>
+    /// "Em breve" (FIX_TUI_MENU §7): identificação clara de funcionalidade
+    /// ainda sem integração real — sem simular a operação inexistente.
+    /// Apresentação via toast não modal (FIX_TUI_MENU §8).
+    /// </summary>
+    private void ShowComingSoon() =>
+        ShowToast(Cst.TuiText.ComingSoonTitle, Cst.TuiText.ComingSoonMessage);
+
+    /// <summary>
+    /// Notificação temporária não modal no canto superior direito
+    /// (FIX_TUI_MENU §8): mesmo gerenciamento do ShowNotice — timer único
+    /// reiniciado a cada nova notificação, descartado no encerramento e
+    /// protegido contra callbacks atrasados (InvokeFromBackground descarta
+    /// após o início do shutdown). As notificações da StatusBar são
+    /// preservadas (mecanismos complementares).
+    /// </summary>
+    private void ShowToast(string title, string message)
+    {
+        InvokeFromBackground(() =>
+        {
+            TerminalGuiLayout.ShowToast(_root, _toast, title, message);
+
+            _toastTimer?.Dispose();
+            _toastTimer = new Timer(
+                _ => InvokeFromBackground(() =>
+                {
+                    TerminalGuiLayout.HideToast(_toast);
+                    _toastTimer?.Dispose();
+                    _toastTimer = null;
+                }),
+                null,
+                Cst.TuiLimits.NoticeMilliseconds,
+                System.Threading.Timeout.Infinite);
+        });
     }
 
     private void ShowStaticPicker(
@@ -1389,6 +1538,28 @@ public sealed class TuiApplication(
 
     private void RenderMenu()
     {
+        // FIX_TUI_MENU §6: no modo lista de modelos os itens são os modelos
+        // reais da geração corrente; fora dele, a árvore de comandos.
+        var items = _menu.Models.InModelList
+            ? BuildModelItems()
+            : ResolveMenuItems();
+
+        var index = Math.Min(_menu.Index, Math.Max(items.Count - 1, 0));
+        var rows = TerminalGuiLayout.MenuRowsForHeight(
+            _root, _input, _approval, items.Count);
+        AnchorPanel(_menu.Open, rows);
+        _menuOverlay.Render(
+            Cst.TuiText.MenuTitle,
+            CommandMenu.PathLabel(_menu),
+            items,
+            index,
+            Cst.TuiText.MenuFooter,
+            _menu.Query,
+            rows);
+    }
+
+    private List<CommandMenuItem> ResolveMenuItems()
+    {
         var items = new List<CommandMenuItem>();
         foreach (var node in CommandMenu.ResolveChildren(_menu))
         {
@@ -1396,16 +1567,52 @@ public sealed class TuiApplication(
                 node.Segment, node.Command, node.Label, MenuRightFor(node)));
         }
 
-        var index = Math.Min(_menu.Index, Math.Max(items.Count - 1, 0));
-        _menuOverlay.Render(
-            Cst.TuiText.MenuTitle,
-            CommandMenu.PathLabel(_menu),
-            items,
-            index,
-            Cst.TuiText.MenuFooter,
-            _menu.Query);
-        _menuOverlay.Visible = _menu.Open;
+        return items;
     }
+
+    /// <summary>
+    /// Itens da lista de modelos dentro do menu (FIX_TUI_MENU §6):
+    /// carregamento, erro legível, lista vazia, filtro sem correspondência
+    /// ou os modelos reais — nome à esquerda, tamanho/quantização/ativo no
+    /// detalhe à direita (FormatModelDetail).
+    /// </summary>
+    private List<CommandMenuItem> BuildModelItems()
+    {
+        var models = _menu.Models;
+
+        if (models.Phase == MenuModelsPhase.Loading)
+        {
+            return [ModelMessage(Cst.TuiText.ModelsLoading)];
+        }
+
+        if (models.Phase == MenuModelsPhase.Failed)
+        {
+            return [ModelMessage(models.Error)];
+        }
+
+        var query = _menu.Query;
+        var filtered = string.IsNullOrEmpty(query)
+            ? models.Items
+            : [.. models.Items.Where(model =>
+                model.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
+
+        if (filtered.Count == 0)
+        {
+            var message = models.Items.Count == 0
+                ? Cst.TuiText.ModelsEmpty
+                : Cst.TuiText.MenuNoMatches;
+            return [ModelMessage(message)];
+        }
+
+        return [.. filtered.Select(model => new CommandMenuItem(
+            model.Name,
+            model.Name,
+            model.Name,
+            FormatModelDetail(model)))];
+    }
+
+    private static CommandMenuItem ModelMessage(string text) =>
+        new(string.Empty, string.Empty, text, string.Empty);
 
     private string MenuRightFor(CommandNode node) =>
         node.Kind == MenuNodeKind.Selection && node.Source == MenuSelectionSource.LocalModels
@@ -1517,49 +1724,96 @@ public sealed class TuiApplication(
         });
     }
 
-    private async Task OpenModelPickerAsync()
+    /// <summary>
+    /// FIX_TUI_MENU §6: abre o menu integrado já no modo lista de modelos
+    /// ("/model" e "/model" sem argumento). A listagem real vem do
+    /// TurnService (modelos do Ollama, com o ativo identificado) — nenhum
+    /// seletor independente nem catálogo estático.
+    /// </summary>
+    private void OpenModelListMenu()
     {
-        IReadOnlyList<PickerItem> items;
-        DispatchToStore(ActiveStore, new StatusAction(Cst.TuiText.ModelLoading));
-        try
+        _menu = CommandMenu.Reduce(_menu, new MenuOpenAction());
+        _menu = CommandMenu.Reduce(_menu, new MenuModelsRequestAction());
+        SetInputSlash();
+        StartModelListing();
+    }
+
+    /// <summary>
+    /// Consome a solicitação de listagem exatamente uma vez e consulta o
+    /// backend sem bloquear a interface (contrato StartDetached). A
+    /// resposta só é aplicada com proteção contra resultados atrasados.
+    /// </summary>
+    private void StartModelListing()
+    {
+        _menu = CommandMenu.Reduce(_menu, new MenuModelsRequestConsumedAction());
+        RenderMenu();
+
+        var requestId = _menu.Models.RequestId;
+        var sessionId = _tabs.ActiveId;
+        StartDetached(async () =>
         {
-            var result = await turns.ListModelsAsync(_tabs.ActiveId, CancellationToken.None);
-            if (!result.Ok)
+            try
             {
-                DispatchToStore(ActiveStore, new SystemAction(
-                    $"{Cst.TuiText.ModelPickerUnavailable} ({result.Error})"));
+                var result = await turns.ListModelsAsync(sessionId, CancellationToken.None);
+                if (result.Ok)
+                {
+                    ApplyModelsOutcome(
+                        new MenuModelsLoadedAction(result.Models, requestId),
+                        requestId,
+                        sessionId);
+                }
+                else
+                {
+                    ApplyModelsOutcome(
+                        new MenuModelsFailedAction(
+                            result.Error ?? Cst.TuiText.ModelPickerUnavailable,
+                            requestId),
+                        requestId,
+                        sessionId);
+                }
+            }
+            catch (Exception exception)
+            {
+                // Backend indisponível: mensagem legível no menu, sem
+                // encerrar ou congelar a TUI.
+                ApplyModelsOutcome(
+                    new MenuModelsFailedAction(exception.Message, requestId),
+                    requestId,
+                    sessionId);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Aplica o resultado da listagem somente enquanto a resposta for
+    /// válida (FIX_TUI_MENU §6): a aplicação rodando (InvokeFromBackground
+    /// descarta após o encerramento), a solicitação ainda é a geração
+    /// corrente, o menu continua no mesmo contexto e a sessão de origem
+    /// segue ativa. O reducer repete a guarda de geração (dupla proteção).
+    /// </summary>
+    private void ApplyModelsOutcome(
+        CommandMenuAction outcome,
+        int requestId,
+        string? sessionId)
+    {
+        InvokeFromBackground(() =>
+        {
+            if (!_menu.Open ||
+                !_menu.Models.InModelList ||
+                _menu.Models.RequestId != requestId ||
+                _tabs.ActiveId != sessionId)
+            {
                 return;
             }
 
-            var models = result.Models;
-            _lastModels = models;
-            items =
-            [
-                .. models.Select(model => new PickerItem(
-                    model.Name,
-                    model.Name,
-                    FormatModelDetail(model)))
-            ];
-        }
-        catch (Exception exception)
-        {
-            DispatchToStore(ActiveStore, new SystemAction(
-                $"{Cst.TuiText.ModelPickerUnavailable} ({exception.Message})"));
-            return;
-        }
+            _menu = CommandMenu.Reduce(_menu, outcome);
+            if (outcome is MenuModelsLoadedAction loaded)
+            {
+                // Listagem válida em cache para /model <nome|número>.
+                _lastModels = loaded.Models;
+            }
 
-        if (items.Count == 0)
-        {
-            DispatchToStore(ActiveStore, new SystemAction(Cst.TuiText.ModelPickerEmpty));
-            return;
-        }
-
-        InvokeFromBackground(() =>
-        {
-            _input.Clear();
-            _picker = PickerState.OpenWith(
-                Cst.TuiText.ModelPickerTitle, PickerKind.Models, items);
-            RenderPicker();
+            RenderMenu();
         });
     }
 
@@ -1612,21 +1866,18 @@ public sealed class TuiApplication(
         var kind = _picker.Kind;
         ClosePicker();
 
-        switch (kind)
+        // FIX_TUI_MENU §6: o picker independente continua sendo o seletor de
+        // SESSÕES (Ctrl+O); a troca de modelos acontece dentro do menu.
+        if (kind == PickerKind.Sessions)
         {
-            case PickerKind.Sessions:
-                OpenSessionTab(item.Id, item.Label);
-                break;
-            case PickerKind.Models:
-                StartDetached(() => SwitchModelAsync(item.Id));
-                break;
+            OpenSessionTab(item.Id, item.Label);
         }
     }
 
     private void ClosePicker()
     {
         _picker = PickerState.Closed;
-        _menuOverlay.Visible = false;
+        AnchorPanel(visible: false, itemRows: 0);
         _input.FocusField();
     }
 
@@ -1634,9 +1885,10 @@ public sealed class TuiApplication(
     {
         var items = _picker.VisibleItems;
         var index = Math.Min(_picker.Index, Math.Max(items.Count - 1, 0));
-        var footer = _picker.Kind == PickerKind.Models
-            ? Cst.TuiText.ModelPickerFooter
-            : Cst.TuiText.PickerFooter;
+        var footer = Cst.TuiText.PickerFooter;
+        var rows = TerminalGuiLayout.MenuRowsForHeight(
+            _root, _input, _approval, items.Count);
+        AnchorPanel(_picker.Open, rows);
         _menuOverlay.Render(
             _picker.Title,
             string.Empty,
@@ -1644,8 +1896,8 @@ public sealed class TuiApplication(
                 new CommandMenuItem(item.Id, string.Empty, item.Label, item.Right))],
             index,
             footer,
-            _picker.Query);
-        _menuOverlay.Visible = _picker.Open;
+            _picker.Query,
+            rows);
     }
 
     // ---------------------------------------------------------------- modelos

@@ -6,6 +6,10 @@
 // (appearances fake; dark fixo é decisão) e /session/compact|fork (sem API no Core).
 // Finalidade: navegação local testável; ações reais ficam pendentes no estado
 // e são consumidas pelo App (convenção "pending" da TUI OpenTUI).
+// FIX_TUI_MENU §6: a seleção de modelos vive dentro do próprio menu —
+// estado puro de listagem (fase, itens reais do Ollama, erro, geração da
+// solicitação e troca pendente), consumido pelo App via TurnService.
+using Contracts.Protocol;
 using Cst = Contracts.Constants.Constants;
 
 namespace CorviCode.Tui.State;
@@ -194,6 +198,102 @@ public sealed record MenuEscapeAction : CommandMenuAction;
 
 public sealed record MenuCloseAction : CommandMenuAction;
 
+// FIX_TUI_MENU §6 — ações tipadas da seleção de modelos no menu. O App
+// consome ListingRequested/PendingSwitch exatamente uma vez (ações de
+// consumo) e aplica o resultado do backend com a geração atual (Loaded/
+// Failed são rejeitados pelo reducer quando obsoletos).
+
+/// <summary>Solicita a listagem real de modelos (nova geração).</summary>
+public sealed record MenuModelsRequestAction : CommandMenuAction;
+
+/// <summary>Conclui a listagem com os modelos do backend.</summary>
+public sealed record MenuModelsLoadedAction(
+    IReadOnlyList<ModelListEntry> Models,
+    int RequestId) : CommandMenuAction;
+
+/// <summary>Falha a listagem (backend indisponível); mensagem legível.</summary>
+public sealed record MenuModelsFailedAction(string Error, int RequestId)
+    : CommandMenuAction;
+
+/// <summary>Consome a solicitação pendente de listagem (App inicia o I/O).</summary>
+public sealed record MenuModelsRequestConsumedAction : CommandMenuAction;
+
+/// <summary>Registra o modelo selecionado (troca pendente).</summary>
+public sealed record MenuModelSelectedAction(string ModelName) : CommandMenuAction;
+
+/// <summary>Consome a solicitação pendente de troca (App executa uma vez).</summary>
+public sealed record MenuModelSwitchConsumedAction : CommandMenuAction;
+
+/// <summary>Fase da listagem de modelos dentro do menu (FIX_TUI_MENU §6).</summary>
+public enum MenuModelsPhase
+{
+    /// <summary>Fora da lista de modelos (navegação normal da árvore).</summary>
+    None,
+
+    /// <summary>Listagem solicitada; Aguardando a resposta do backend.</summary>
+    Loading,
+
+    /// <summary>Listagem concluída; itens navegáveis/selecionáveis.</summary>
+    Loaded,
+
+    /// <summary>Backend indisponível ou falha; mensagem legível em Error.</summary>
+    Failed
+}
+
+/// <summary>
+/// Estado puro da seleção de modelos no menu (FIX_TUI_MENU §6): lista real,
+/// carregamento, erro, identificação da solicitação (geração monotônica —
+/// respostas atrasadas de gerações anteriores são descartadas pelo reducer)
+/// e o modelo aguardando troca, consumido uma única vez pelo App.
+/// </summary>
+public sealed record MenuModelsState(
+    /// <summary>Solicitação de listagem pendente de consumo pelo App.</summary>
+    bool ListingRequested,
+    MenuModelsPhase Phase,
+    IReadOnlyList<ModelListEntry> Items,
+    string Error,
+    /// <summary>Geração da solicitação atual (identifica respostas válidas).</summary>
+    int RequestId,
+    /// <summary>Modelo selecionado aguardando execução da troca.</summary>
+    string? PendingSwitch)
+{
+    public static MenuModelsState None { get; } = new(
+        false,
+        MenuModelsPhase.None,
+        [],
+        string.Empty,
+        0,
+        null);
+
+    /// <summary>O menu está no modo lista de modelos?</summary>
+    public bool InModelList => Phase != MenuModelsPhase.None;
+
+    /// <summary>
+    /// Abre uma nova geração de listagem: invalida qualquer resposta em
+    /// voo (RequestId antigo) e limpa itens/erro/troca pendente.
+    /// </summary>
+    public MenuModelsState RequestListing() => new(
+        true,
+        MenuModelsPhase.Loading,
+        [],
+        string.Empty,
+        RequestId + 1,
+        null);
+
+    /// <summary>
+    /// Sai do modo lista (Esc/fechamento). O RequestId é preservado: a
+    /// resposta atrasada da geração encerrada continua sendo descartada.
+    /// </summary>
+    public MenuModelsState LeaveList() => this with
+    {
+        ListingRequested = false,
+        Phase = MenuModelsPhase.None,
+        Items = [],
+        Error = string.Empty,
+        PendingSwitch = null
+    };
+}
+
 public sealed record CommandMenuState(
     bool Open,
     IReadOnlyList<string> Path,
@@ -201,7 +301,11 @@ public sealed record CommandMenuState(
     int Index,
     MenuActionKind PendingAction,
     MenuSelectionSource PendingSelection,
-    string PendingInfo)
+    string PendingInfo,
+    // FIX_TUI_MENU §6: seleção de modelos dentro do menu. Parâmetro
+    // obrigatório (sem default null!): o compilador cobra toda construção
+    // a passar o estado de modelos correto.
+    MenuModelsState Models)
 {
     public static CommandMenuState Closed { get; } = new(
         false,
@@ -210,7 +314,8 @@ public sealed record CommandMenuState(
         0,
         MenuActionKind.None,
         MenuSelectionSource.None,
-        string.Empty);
+        string.Empty,
+        MenuModelsState.None);
 }
 
 public static class CommandMenu
@@ -224,12 +329,92 @@ public static class CommandMenu
             MenuEnterAction => Enter(state),
             MenuEscapeAction => Escape(state),
             MenuCloseAction => CommandMenuState.Closed,
+
+            // FIX_TUI_MENU §6 — seleção de modelos dentro do menu.
+            MenuModelsRequestAction => state with
+            {
+                Open = true,
+                Models = state.Models.RequestListing()
+            },
+            MenuModelsLoadedAction loaded => ModelsLoaded(state, loaded),
+            MenuModelsFailedAction failed => ModelsFailed(state, failed),
+            MenuModelsRequestConsumedAction => state.Models.ListingRequested
+                ? state with { Models = state.Models with { ListingRequested = false } }
+                : state,
+            MenuModelSelectedAction selected =>
+                state.Models.InModelList && state.Models.Phase == MenuModelsPhase.Loaded
+                    ? state with { Models = state.Models with { PendingSwitch = selected.ModelName } }
+                    : state,
+            MenuModelSwitchConsumedAction => state.Models.PendingSwitch is null
+                ? state
+                : state with { Models = state.Models with { PendingSwitch = null } },
+
             _ => state
         };
 
-    /// <summary>Filho do nó atual (respeitando o caminho) após o filtro.</summary>
+    /// <summary>
+    /// Conclui a listagem somente para a geração corrente: uma resposta
+    /// atrasada (RequestId antigo, fora do Loading ou já fora do modo lista)
+    /// é descartada — FIX_TUI_MENU §6 "proteção contra resultados atrasados".
+    /// </summary>
+    private static CommandMenuState ModelsLoaded(
+        CommandMenuState state,
+        MenuModelsLoadedAction action)
+    {
+        if (!IsCurrentGeneration(state, action.RequestId) ||
+            state.Models.Phase != MenuModelsPhase.Loading)
+        {
+            return state;
+        }
+
+        return state with
+        {
+            Models = state.Models with
+            {
+                Phase = MenuModelsPhase.Loaded,
+                Items = action.Models,
+                Error = string.Empty
+            }
+        };
+    }
+
+    private static CommandMenuState ModelsFailed(
+        CommandMenuState state,
+        MenuModelsFailedAction action)
+    {
+        if (!IsCurrentGeneration(state, action.RequestId) ||
+            state.Models.Phase != MenuModelsPhase.Loading)
+        {
+            return state;
+        }
+
+        return state with
+        {
+            Models = state.Models with
+            {
+                Phase = MenuModelsPhase.Failed,
+                Items = [],
+                Error = action.Error
+            }
+        };
+    }
+
+    private static bool IsCurrentGeneration(CommandMenuState state, int requestId) =>
+        state.Models.InModelList && state.Models.RequestId == requestId;
+
+    /// <summary>
+    /// Filhos do nível atual após o filtro. No modo lista de modelos
+    /// (FIX_TUI_MENU §6) os "filhos" são os modelos reais da geração
+    /// corrente — navegação/Enter do menu são reutilizados sem um segundo
+    /// sistema de seleção.
+    /// </summary>
     public static IReadOnlyList<CommandNode> ResolveChildren(CommandMenuState state)
     {
+        if (state.Models.InModelList)
+        {
+            return ModelNodes(state);
+        }
+
         var nodes = CommandTree.Root;
         foreach (var segment in state.Path)
         {
@@ -238,6 +423,28 @@ public static class CommandMenu
         }
 
         return Filter(nodes, state.Query);
+    }
+
+    /// <summary>
+    /// Nós sintetizados a partir da listagem Loaded (filtrados pela
+    /// pesquisa). Fora do Loaded (Loading/Failed) não há nós navegáveis:
+    /// a view apresenta a mensagem de fase.
+    /// </summary>
+    private static IReadOnlyList<CommandNode> ModelNodes(CommandMenuState state)
+    {
+        if (state.Models.Phase != MenuModelsPhase.Loaded)
+        {
+            return [];
+        }
+
+        var query = state.Query;
+        var items = string.IsNullOrEmpty(query)
+            ? state.Models.Items
+            : [.. state.Models.Items.Where(model =>
+                model.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
+
+        return [.. items.Select(model =>
+            new CommandNode(model.Name, model.Name, model.Name, MenuNodeKind.Selection))];
     }
 
     public static CommandNode? ResolveCurrent(CommandMenuState state)
@@ -293,6 +500,14 @@ public static class CommandMenu
             return state;
         }
 
+        // FIX_TUI_MENU §6: no modo lista de modelos o Enter confirma o
+        // modelo destacado (registra a troca pendente) — nunca desce na
+        // árvore nem sai do menu.
+        if (state.Models.InModelList)
+        {
+            return EnterModelList(state);
+        }
+
         var node = ResolveCurrent(state);
         return node?.Kind switch
         {
@@ -302,12 +517,24 @@ public static class CommandMenu
                 Query = string.Empty,
                 Index = 0
             },
-            MenuNodeKind.Selection => state with
-            {
-                Open = false,
-                PendingSelection = node.Source,
-                Query = string.Empty
-            },
+            MenuNodeKind.Selection => node.Source == MenuSelectionSource.LocalModels
+                ? // FIX_TUI_MENU §6: "Selecionar modelo" vive dentro do
+                  // menu — desce ao nó e solicita a listagem real (nova
+                  // geração; o App consome ListingRequested e consulta o
+                  // TurnService sem bloquear a interface).
+                  state with
+                  {
+                      Path = [.. state.Path, node.Segment],
+                      Query = string.Empty,
+                      Index = 0,
+                      Models = state.Models.RequestListing()
+                  }
+                : state with
+                {
+                    Open = false,
+                    PendingSelection = node.Source,
+                    Query = string.Empty
+                },
             MenuNodeKind.Info => state with
             {
                 Open = false,
@@ -331,6 +558,22 @@ public static class CommandMenu
             return state;
         }
 
+        // FIX_TUI_MENU §6: Esc dentro da lista de modelos sai do modo e
+        // volta um nível da árvore (ou fecha, na raiz).
+        if (state.Models.InModelList)
+        {
+            var models = state.Models.LeaveList();
+            return state.Path.Count == 0
+                ? CommandMenuState.Closed
+                : state with
+                {
+                    Models = models,
+                    Path = [.. state.Path.Take(state.Path.Count - 1)],
+                    Query = string.Empty,
+                    Index = 0
+                };
+        }
+
         return state.Path.Count == 0
             ? CommandMenuState.Closed
             : state with
@@ -339,6 +582,25 @@ public static class CommandMenu
                 Query = string.Empty,
                 Index = 0
             };
+    }
+
+    /// <summary>
+    /// Confirma o modelo destacado: registra a troca pendente
+    /// (<see cref="MenuModelSelectedAction"/>), consumida uma única vez pelo
+    /// App. Fora da fase Loaded (carregando/falha/lista vazia) não há o que
+    /// confirmar — no-op observável.
+    /// </summary>
+    private static CommandMenuState EnterModelList(CommandMenuState state)
+    {
+        if (state.Models.Phase != MenuModelsPhase.Loaded)
+        {
+            return state;
+        }
+
+        var node = ResolveCurrent(state);
+        return node is null
+            ? state
+            : Reduce(state, new MenuModelSelectedAction(node.Segment));
     }
 
     private static IReadOnlyList<CommandNode> Filter(

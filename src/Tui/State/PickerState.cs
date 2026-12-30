@@ -7,7 +7,11 @@ public enum PickerKind
 {
     None,
     Sessions,
-    Models,
+
+    // FIX_TUI_MENU §6: o kind "Models" foi removido — a seleção de modelos
+    // vive dentro do menu integrado (CommandMenu) e o PickerState continua
+    // sendo o seletor independente apenas de SESSÕES (Ctrl+O), painéis de
+    // informação e listas estáticas.
     Static,
     Info
 }

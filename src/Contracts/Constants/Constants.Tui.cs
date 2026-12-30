@@ -97,6 +97,16 @@ public static partial class Constants
         public const string ModelNotFound = "Modelo nao encontrado no Ollama.";
         public const string ModelActiveNoticeTemplate = "Modelo ativo: {0}";
         public const string ModelLoading = "Consultando /api/tags no Ollama...";
+
+        // Seleção de modelos dentro do menu integrado (FIX_TUI_MENU §6).
+        public const string ModelsLoading = "Carregando modelos...";
+        public const string ModelsEmpty = "Nenhum modelo encontrado";
+
+        // Funcionalidades ainda sem integração real (FIX_TUI_MENU §7):
+        // identificação clara em vez de simular operações inexistentes.
+        public const string ComingSoonTitle = "Em breve";
+        public const string ComingSoonMessage =
+            "Esta funcionalidade estará disponível futuramente.";
         public const string ModelPickerFooter =
             "/model <nome|indice> · ↑↓ escolher · Enter trocar · Esc fechar";
         public const string StatusContextTemplate = "{0} · Contexto: {1}%";
@@ -260,6 +270,21 @@ public static partial class Constants
         public const int MenuLabelColumn = 58;
         public const int MenuMaxItemRows = 10;
         public const int MenuHeaderLines = 2;
+
+        /// <summary>
+        /// Cromo fixo do menu integrado (FIX_TUI_MENU §4): borda simples
+        /// (topo+base) e rodapé de ajuda. A altura do menu é
+        /// cromo + linhas de item (dinâmica, com teto em MenuMaxItemRows).
+        /// </summary>
+        public const int MenuBorderRows = 2;
+        public const int MenuFooterRows = 1;
+
+        /// <summary>
+        /// Espaço mínimo reservado ao chat quando o menu integrado está
+        /// aberto: em telas pequenas o menu cede linhas de item, nunca o
+        /// histórico, o cabeçalho, o rodapé ou o campo de entrada.
+        /// </summary>
+        public const int MenuChatMinHeight = 3;
         public const int DraftTitleChars = 48;
         public const int CtrlCDebounceMilliseconds = 80;
         public const int ApprovalInputChars = 160;

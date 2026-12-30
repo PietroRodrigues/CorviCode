@@ -86,4 +86,15 @@ public class PickerStateTests
         Assert.False(PickerState.Closed.Open);
         Assert.Equal(PickerKind.None, PickerState.Closed.Kind);
     }
+
+    [Fact]
+    public void PickerKind_SemModels_SelecaoDeModelosNaoEPicker()
+    {
+        // FIX_TUI_MENU §6: a seleção de modelos vive dentro do menu
+        // integrado; o picker independente permanece para SESSÕES (Ctrl+O),
+        // informação e listas estáticas — não existe um segundo sistema de
+        // troca de modelos.
+        Assert.DoesNotContain("Models", Enum.GetNames<PickerKind>(), StringComparer.Ordinal);
+        Assert.Contains("Sessions", Enum.GetNames<PickerKind>(), StringComparer.Ordinal);
+    }
 }

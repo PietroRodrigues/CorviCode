@@ -21,28 +21,44 @@ public sealed class CommandMenuView : View
         BorderStyle = LineStyle.Single;
     }
 
-    /// <summary>Renderiza cabeçalho, busca, janela deslizante de itens e rodapé.</summary>
+    /// <summary>
+    /// Renderiza cabeçalho, busca, janela deslizante de itens e rodapé.
+    /// <paramref name="maxRows"/> é o orçamento de linhas de item calculado
+    /// pelo layout (altura dinâmica do menu integrado — FIX_TUI_MENU §4);
+    /// 0 usa o teto padrão. A janela deslizante mantém o item selecionado
+    /// visível em qualquer orçamento.
+    /// </summary>
     public void Render(
         string title,
         string pathLabel,
         IReadOnlyList<CommandMenuItem> items,
         int selectedIndex,
         string footer,
-        string search = "")
+        string search = "",
+        int maxRows = 0)
     {
         RemoveAll();
 
-        var maxRows = Cst.TuiLimits.MenuMaxItemRows;
-        var start = Math.Clamp(selectedIndex - 2, 0, Math.Max(0, items.Count - maxRows));
-        var visible = items.Skip(start).Take(maxRows).ToList();
+        var budget = maxRows > 0
+            ? Math.Min(maxRows, Cst.TuiLimits.MenuMaxItemRows)
+            : Cst.TuiLimits.MenuMaxItemRows;
+        var start = Math.Clamp(selectedIndex - 2, 0, Math.Max(0, items.Count - budget));
+        var visible = items.Skip(start).Take(budget).ToList();
         var headerLines = Cst.TuiLimits.MenuHeaderLines;
 
         AddHeader(title, pathLabel, search);
 
         var row = headerLines;
-        if (visible.Count == 0)
+        if (items.Count == 0)
         {
+            // Sem resultados reais: mensagem apropriada (filtro vazio).
             AddRow(Cst.TuiText.MenuNoMatches, string.Empty, selected: false, row);
+            row++;
+        }
+        else if (visible.Count == 0)
+        {
+            // Tela sem espaço para linhas de item: cromo (cabeçalho/rodapé)
+            // permanece íntegro, itens são cedidos (nunca o input/status).
             row++;
         }
         else
