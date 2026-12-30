@@ -98,9 +98,26 @@ public static class SessionReducer
             return state;
         }
 
+        // Correção 3 (FIX_TUI_Cont §5): a identidade do turno comanda a
+        // limpeza. Bolha, AwaitingDone e o registro de Cancelled pertencem ao
+        // próprio ciclo de vida da correlação finalizada e são sempre
+        // tratados. Já PendingToolRequest, TurnStartedAtTicks e
+        // TurnStartTokens pertencem ao turno ATIVO: a finalização atrasada de
+        // um turno antigo (ex.: o final de A chegando depois do cancelamento,
+        // com B já em execução e aprovação pendente) não pode apagá-los.
+        var ownsActiveTurn = state.ActiveCorrelationId == correlationId;
+
         var id = AssistantId(correlationId);
         var cancelled = state.Cancelled.Contains(correlationId);
-        var metrics = ResponseMetrics(state, action.FinishedAtTicks);
+
+        // Métricas só quando os ticks registrados são atribuíveis a este
+        // turno: ele próprio (ativo) ou nenhum turno ativo (ticks próprios ou
+        // nulos → resumo zero). Com outro turno em execução, os ticks são do
+        // turno novo e qualquer cálculo aqui seria falso.
+        var metrics = ownsActiveTurn || state.ActiveCorrelationId is null
+            ? ResponseMetrics(state, action.FinishedAtTicks)
+            : null;
+
         var messages = state.Messages
             .Select(message =>
             {
@@ -122,8 +139,7 @@ public static class SessionReducer
             .ToList();
 
         var awaitingDone = state.AwaitingDone.Where(item => item != correlationId).ToList();
-        var activeCorrelationId =
-            state.ActiveCorrelationId == correlationId ? null : state.ActiveCorrelationId;
+        var activeCorrelationId = ownsActiveTurn ? null : state.ActiveCorrelationId;
         var idle = activeCorrelationId is null && awaitingDone.Count == 0;
 
         return state with
@@ -132,9 +148,9 @@ public static class SessionReducer
             AwaitingDone = awaitingDone,
             ActiveCorrelationId = activeCorrelationId,
             Cancelled = state.Cancelled.Where(item => item != correlationId).ToList(),
-            PendingToolRequest = null,
-            TurnStartedAtTicks = null,
-            TurnStartTokens = null,
+            PendingToolRequest = ownsActiveTurn ? null : state.PendingToolRequest,
+            TurnStartedAtTicks = ownsActiveTurn ? null : state.TurnStartedAtTicks,
+            TurnStartTokens = ownsActiveTurn ? null : state.TurnStartTokens,
             // "Cancelado" fica no marcador da mensagem; o rodapé volta a "pronto".
             // Um erro que encerrou o turno continua visível até a próxima ação.
             Status = idle && state.Status != Cst.TuiStatus.Error
@@ -151,13 +167,26 @@ public static class SessionReducer
             return state;
         }
 
+        var cancelled = state.Cancelled.Contains(target)
+            ? state.Cancelled
+            : [.. state.Cancelled, target];
+
+        // Correção 3 (FIX_TUI_Cont §5): só o cancelamento do turno ATIVO limpa
+        // a aprovação pendente e marca o status "cancelando". Cancelar um alvo
+        // que não é o turno ativo (registro atrasado de um turno antigo) não
+        // pode tocar nos dados de um turno mais recente; cancelamento
+        // repetido de alvo já registrado é um evento duplicado (no-op).
+        if (state.ActiveCorrelationId != target)
+        {
+            return ReferenceEquals(cancelled, state.Cancelled)
+                ? state
+                : state with { Cancelled = cancelled };
+        }
+
         return state with
         {
-            ActiveCorrelationId =
-                state.ActiveCorrelationId == target ? null : state.ActiveCorrelationId,
-            Cancelled = state.Cancelled.Contains(target)
-                ? state.Cancelled
-                : [.. state.Cancelled, target],
+            ActiveCorrelationId = null,
+            Cancelled = cancelled,
             PendingToolRequest = null,
             Status = Cst.TuiStatus.Cancelling
         };
@@ -284,6 +313,13 @@ public static class SessionReducer
 
     private static SessionState Error(SessionState state, ErrorAction action)
     {
+        // Correção 3 (FIX_TUI_Cont §5): a bolha de erro é sempre registrada
+        // (histórico), mas o status "erro" só sobrescreve o estado quando não
+        // há um turno mais recente em execução — um error_event atrasado de um
+        // turno antigo não pode marcar "erro" na sessão de um turno novo.
+        var stale = state.ActiveCorrelationId is { } active &&
+                    active != action.CorrelationId;
+
         var withMessage = state with
         {
             Messages =
@@ -292,9 +328,13 @@ public static class SessionReducer
                 NewMessage(
                     ChatRole.System,
                     string.Format(Cst.TuiText.ErrorTemplate, action.Code, action.Message))
-            ],
-            Status = Cst.TuiStatus.Error
+            ]
         };
+
+        if (!stale)
+        {
+            withMessage = withMessage with { Status = Cst.TuiStatus.Error };
+        }
 
         // Erro durante turno ativo encerra a bolha em streaming (paridade TS).
         return withMessage.IsAwaitingDone(action.CorrelationId)

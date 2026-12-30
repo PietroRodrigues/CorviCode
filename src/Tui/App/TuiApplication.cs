@@ -10,6 +10,7 @@
 // e restauração da sessão mais recente no boot.
 // Guardrails: literais de UI em Constants (§10.2); views nunca chamam o Core
 // diretamente - apenas este orquestrador via TurnService (§10.3).
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Contracts.Models;
 using Contracts.Protocol;
@@ -39,9 +40,17 @@ public sealed class TuiApplication(
     TuiEventSink sink,
     HostConfiguration configuration)
 {
+    // Correção 2 (FIX_TUI_Cont §4): as coleções são acessadas da thread de UI,
+    // dos fluxos StartDetached (thread pool) e das threads de publicação do
+    // Core (sink.ByCorrelation/BySession). _correlations só faz adição/
+    // consulta/remoção simples → ConcurrentDictionary. _stores e _turns têm
+    // operações compostas (criar+assinar evento; cancelar+descartar CTS) →
+    // lock curto dedicado a cada uma, nunca segurado durante um await.
     private readonly Dictionary<string, SessionStore> _stores = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, SessionStore> _correlations = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SessionStore> _correlations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _turns = new(StringComparer.Ordinal);
+    private readonly object _storesGate = new();
+    private readonly object _turnsGate = new();
     private readonly TabBarView _tabBar = new();
     private readonly ChatView _chat = new();
     private readonly InputView _input = new();
@@ -67,6 +76,11 @@ public sealed class TuiApplication(
     private long _lastCtrlCMs;
     private bool _syncingInput;
     private bool _uiRunning;
+
+    // Correção 4 (FIX_TUI_Cont §6): marcado como PRIMEIRO sinal do
+    // encerramento. A partir daqui nenhum callback — dispatcher, timer ou
+    // evento atrasado do Core — pode mais tocar nas views.
+    private volatile bool _shutdownStarted;
     private string _environmentLabel = string.Empty;
 
     // Notice temporário da StatusBar (RF-09/RF-15): texto efêmero ("Copiado!",
@@ -175,10 +189,18 @@ public sealed class TuiApplication(
         RenderSession();
 
         sink.Dispatcher = action => InvokeFromBackground(action);
+        // Correção 2 (FIX_TUI_Cont §4.2): o sink resolve stores a partir das
+        // threads de publicação do Core — _correlations é ConcurrentDictionary
+        // e _stores é lido sob o mesmo lock dos demais acessos compostos.
         sink.ByCorrelation = correlationId =>
             _correlations.TryGetValue(correlationId, out var store) ? store : null;
         sink.BySession = sessionId =>
-            _stores.TryGetValue(sessionId, out var store) ? store : null;
+        {
+            lock (_storesGate)
+            {
+                return _stores.TryGetValue(sessionId, out var store) ? store : null;
+            }
+        };
 
         // Boot (RF-11): restaura a sessão mais recente ou cria um draft; com a
         // UI ainda sem driver em execução, os eventos são aplicados direto no
@@ -223,7 +245,18 @@ public sealed class TuiApplication(
         }
         finally
         {
+            // Correção 4 (FIX_TUI_Cont §6): encerramento previsível. O sinal
+            // vem primeiro: a partir daqui InvokeFromBackground descarta tudo.
+            _shutdownStarted = true;
             _uiRunning = false;
+
+            // O sink não tem mais para onde rotear: dispatcher e resolvidores
+            // desligados — eventos do Core que chegarem após o início do
+            // encerramento são descartados no próprio sink (store null).
+            sink.Dispatcher = null;
+            sink.ByCorrelation = null;
+            sink.BySession = null;
+
             _thinkingTimer.Dispose();
             _thinkingTimer = null;
             _noticeTimer?.Dispose();
@@ -231,6 +264,13 @@ public sealed class TuiApplication(
             _app.SessionBegun -= OnSessionBegun;
             Console.CancelKeyPress -= onCancel;
 
+            // Cancelamento dos turnos ativos (snapshot sob lock — seguro
+            // mesmo com fluxos finalizando em paralelo). Os CTS NÃO são
+            // descartados aqui: o dono do descarte é FinishTurn (finally de
+            // RunTurnAsync), que só roda depois de o orquestrador concluir —
+            // descartar no shutdown violaria "não descarte recursos enquanto
+            // existe operação que pode utilizá-los" (CTS.Dispose é idempotente
+            // e TryCancel trata a corrida ObjectDisposedException).
             CancelActiveTurns();
             _ = turns.CancelAsync(null, CancellationToken.None);
 
@@ -330,6 +370,14 @@ public sealed class TuiApplication(
 
     private void InvokeFromBackground(Action action)
     {
+        // Correção 4 (FIX_TUI_Cont §6): após o início do encerramento a ação
+        // é descartada — eventos atrasados do Core e callbacks pendentes não
+        // podem atualizar views depois do dispose do driver.
+        if (_shutdownStarted)
+        {
+            return;
+        }
+
         // O streaming chega de thread pool: todo toque em view volta para a UI.
         // Antes do loop (ou sem app) a ação roda direto: não há driver disputando.
         if (!_uiRunning || _app is null)
@@ -338,7 +386,15 @@ public sealed class TuiApplication(
             return;
         }
 
-        _app.Invoke(action);
+        // A verificação também roda NA execução: um Invoke enfileirado antes
+        // do loop parar pode ser drenado durante o dispose.
+        _app.Invoke(() =>
+        {
+            if (!_shutdownStarted)
+            {
+                action();
+            }
+        });
     }
 
     private void DispatchToStore(SessionStore store, SessionAction action) =>
@@ -590,7 +646,10 @@ public sealed class TuiApplication(
         var correlationId = Guid.NewGuid().ToString("D");
         var cts = new CancellationTokenSource();
         _correlations[correlationId] = store;
-        _turns[correlationId] = cts;
+        lock (_turnsGate)
+        {
+            _turns[correlationId] = cts;
+        }
         _renderCount = 0;
         _renderMs = 0;
         TraceLog($"turn-submit cid={correlationId} session={sessionId} chars={text.Length}");
@@ -720,9 +779,8 @@ public sealed class TuiApplication(
         }
         finally
         {
-            _correlations.Remove(correlationId);
-            _turns.Remove(correlationId, out _);
-            cts.Dispose();
+            _correlations.TryRemove(correlationId, out _);
+            FinishTurn(correlationId, cts);
         }
     }
 
@@ -782,10 +840,7 @@ public sealed class TuiApplication(
             return;
         }
 
-        if (_turns.TryGetValue(correlationId, out var cts))
-        {
-            cts.Cancel();
-        }
+        CancelTurn(correlationId);
 
         store.Dispatch(new CancelAction(correlationId));
         if (notice)
@@ -794,11 +849,74 @@ public sealed class TuiApplication(
         }
     }
 
+    /// <summary>
+    /// Cancela o turno de uma correlação específica. A consulta ao registro é
+    /// feita sob lock; o Cancel roda fora do lock (callbacks de token podem
+    /// reentrar). ObjectDisposedException coberto em <see cref="TryCancel"/>:
+    /// a finalização do turno pode ter vencido a corrida de cancelamento.
+    /// </summary>
+    private void CancelTurn(string correlationId)
+    {
+        CancellationTokenSource? cts;
+        lock (_turnsGate)
+        {
+            _turns.TryGetValue(correlationId, out cts);
+        }
+
+        if (cts is not null)
+        {
+            TryCancel(cts);
+        }
+    }
+
+    /// <summary>
+    /// Cancela todos os turnos ativos (Ctrl+C em terminal cooked, encerramento).
+    /// O snapshot é tirado sob lock: a enumeração nunca corre em paralelo com
+    /// as remoções de <see cref="RunTurnAsync"/> nem com registros de novos
+    /// turnos — cenários que lançariam InvalidOperationException no
+    /// Dictionary original.
+    /// </summary>
     private void CancelActiveTurns()
     {
-        foreach (var cts in _turns.Values)
+        CancellationTokenSource[] snapshot;
+        lock (_turnsGate)
+        {
+            snapshot = [.. _turns.Values];
+        }
+
+        foreach (var cts in snapshot)
+        {
+            TryCancel(cts);
+        }
+    }
+
+    /// <summary>
+    /// Encerra o ciclo de vida de um turno concluído: remove o registro sob
+    /// lock, cancela (rede de segurança contra a corrida cancelamento ×
+    /// finalização — um Cancel concorrente ainda pode segurar a referência) e
+    /// descarta o CTS uma única vez, nunca sob lock.
+    /// </summary>
+    private void FinishTurn(string correlationId, CancellationTokenSource cts)
+    {
+        lock (_turnsGate)
+        {
+            _turns.Remove(correlationId, out _);
+        }
+
+        TryCancel(cts);
+        cts.Dispose();
+    }
+
+    private static void TryCancel(CancellationTokenSource cts)
+    {
+        try
         {
             cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // O turno já foi finalizado e descartado por FinishTurn: não há
+            // mais nada a cancelar (caso esperado de ciclo de vida, não falha).
         }
     }
 
@@ -812,7 +930,9 @@ public sealed class TuiApplication(
         var store = ActiveStore;
         var correlationId = Guid.NewGuid().ToString("D");
         _correlations[correlationId] = store;
-        store.Dispatch(new ClearAction());
+        // Correção 1 (FIX_TUI_Cont §3): ClearContextAsync roda via
+        // StartDetached — o dispatch do store volta pela thread de UI.
+        DispatchToStore(store, new ClearAction());
         try
         {
             await turns.ClearAsync(sessionId, correlationId, CancellationToken.None);
@@ -824,7 +944,7 @@ public sealed class TuiApplication(
         }
         finally
         {
-            _correlations.Remove(correlationId);
+            _correlations.TryRemove(correlationId, out _);
         }
     }
 
@@ -869,7 +989,7 @@ public sealed class TuiApplication(
         }
         finally
         {
-            _correlations.Remove(correlationId);
+            _correlations.TryRemove(correlationId, out _);
         }
     }
 
@@ -1146,7 +1266,9 @@ public sealed class TuiApplication(
                 configuration.Workspace);
         }
 
-        ShowInfo(detail);
+        // Correção 1 (FIX_TUI_Cont §3): ShowInfo toca input/overlay — o
+        // doctor roda via StartDetached, o painel só abre na thread de UI.
+        InvokeFromBackground(() => ShowInfo(detail));
     }
 
     /// <summary>Doctor logs (RF-14/BT-15): caminho + cauda real do log do host.</summary>
@@ -1552,7 +1674,7 @@ public sealed class TuiApplication(
         }
         finally
         {
-            _correlations.Remove(correlationId);
+            _correlations.TryRemove(correlationId, out _);
         }
     }
 
@@ -1582,8 +1704,13 @@ public sealed class TuiApplication(
         try
         {
             await turns.RenameSessionAsync(sessionId, truncated, CancellationToken.None);
-            _tabs = SessionTabs.OpenSession(_tabs, sessionId, truncated);
-            RenderTabs();
+            // Correção 1 (FIX_TUI_Cont §3): executado via StartDetached — a
+            // aba e o TabBar só são tocados de volta na thread de UI.
+            InvokeFromBackground(() =>
+            {
+                _tabs = SessionTabs.OpenSession(_tabs, sessionId, truncated);
+                RenderTabs();
+            });
             ShowNotice(string.Format(
                 Cst.TuiText.SessionRenamedTemplate, truncated));
         }
@@ -1799,7 +1926,16 @@ public sealed class TuiApplication(
     private void RemoveTab(string sessionId)
     {
         _tabs = SessionTabs.Close(_tabs, sessionId);
-        _stores.Remove(sessionId, out _);
+
+        // Correção 2 (FIX_TUI_Cont §4.1): a remoção do registro respeita o
+        // mesmo lock das leituras do sink. Turnos ainda em execução sobre o
+        // store removido continuam corretos: RunTurnAsync e _correlations
+        // guardam a referência da instância (eventos não migram para um novo
+        // store da mesma sessão reaberta).
+        lock (_storesGate)
+        {
+            _stores.Remove(sessionId, out _);
+        }
     }
 
     private void MaterializeDraftIfNeeded(string text)
@@ -1824,15 +1960,21 @@ public sealed class TuiApplication(
 
     private SessionStore StoreFor(string sessionId)
     {
-        if (_stores.TryGetValue(sessionId, out var existing))
+        // Correção 2 (FIX_TUI_Cont §4.1): criação + assinatura do StateChanged
+        // é operação composta; o lock garante que uma sessão nunca receba dois
+        // stores distintos (o turno sempre fala com a mesma instância).
+        lock (_storesGate)
         {
-            return existing;
-        }
+            if (_stores.TryGetValue(sessionId, out var existing))
+            {
+                return existing;
+            }
 
-        var store = new SessionStore();
-        _stores[sessionId] = store;
-        store.StateChanged += _ => InvokeFromBackground(RenderSession);
-        return store;
+            var store = new SessionStore();
+            _stores[sessionId] = store;
+            store.StateChanged += _ => InvokeFromBackground(RenderSession);
+            return store;
+        }
     }
 
     private SessionStore ActiveStore => StoreFor(_tabs.ActiveId ?? string.Empty);
