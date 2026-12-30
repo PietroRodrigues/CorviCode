@@ -100,5 +100,8 @@ docs/ARCHITECTURE_PLAN.md
 docs/BACKLOG.md
 docs/BacklogTUI.md
 
+# Documentos de trabalho internos (diagnósticos/relatórios FIX_TUI) — não versionar
+docs/FIX_TUI*
+
 # Banco SQLite legado que comandos antigos ainda podem criar na raiz
 sessions.db
