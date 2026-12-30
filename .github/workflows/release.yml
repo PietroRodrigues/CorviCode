@@ -1,0 +1,404 @@
+name: Release
+
+# Publicação de versões: empacotamento, instalador Inno Setup, artefato e GitHub Release.
+# Executada somente por tags v* ou por workflow_dispatch manual.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versão explícita da release (X.Y.Z); vazia = calculada via bump'
+        required: false
+        type: string
+      bump:
+        description: 'Incremento aplicado à última tag v* quando version não é informada'
+        required: false
+        default: patch
+        type: choice
+        options: [patch, minor, major]
+      merge_branch:
+        description: 'Branch a mesclar em main (fast-forward) antes da release; vazia = sem merge'
+        required: false
+        type: string
+      create_tag:
+        description: 'Criar/envia tag v<versão> e publicar o GitHub Release'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Resolve version and ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version, tag and target commit
+        id: version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_MERGE_BRANCH: ${{ inputs.merge_branch }}
+          INPUT_CREATE_TAG: ${{ inputs.create_tag }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          stable_re='^[0-9]+\.[0-9]+\.[0-9]+$'
+          remote_tags="$(git ls-remote --tags origin 'refs/tags/v*' | awk '{print $2}' | sed 's@^refs/tags/v@@')"
+
+          if [[ "$EVENT_NAME" == 'push' ]]; then
+            if [[ "$REF" != refs/tags/v* ]]; then
+              echo "::error::Push de tag inválido para release: $REF" >&2
+              exit 1
+            fi
+            version="${REF_NAME#v}"
+            create_tag='true'
+            tag_exists='true'
+          elif [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
+            create_tag="$INPUT_CREATE_TAG"
+            tag_exists='false'
+            version="$(printf '%s' "$INPUT_VERSION" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            version="${version#v}"
+
+            if [[ -z "$version" ]]; then
+              bump="${INPUT_BUMP:-patch}"
+              case "$bump" in
+                major|minor|patch) ;;
+                *) echo "::error::Bump inválido: $bump" >&2; exit 1 ;;
+              esac
+
+              latest='0.0.0'
+              while IFS= read -r candidate; do
+                [[ "$candidate" =~ $stable_re ]] || continue
+                if [[ "$(printf '%s\n%s\n' "$latest" "$candidate" | sort -V | tail -n 1)" == "$candidate" ]]; then
+                  latest="$candidate"
+                fi
+              done <<< "$remote_tags"
+
+              IFS='.' read -r major minor patch <<< "$latest"
+              case "$bump" in
+                major) version="$((major + 1)).0.0" ;;
+                minor) version="${major}.$((minor + 1)).0" ;;
+                patch) version="${major}.${minor}.$((patch + 1))" ;;
+              esac
+            fi
+
+          else
+            echo "::error::Evento não suportado para release: $EVENT_NAME" >&2
+            exit 1
+          fi
+
+          if [[ ! "$version" =~ $semver_re ]]; then
+            echo "::error::Versão inválida para release: $version" >&2
+            exit 1
+          fi
+
+          if [[ "$EVENT_NAME" == 'workflow_dispatch' ]] && grep -Fxq -- "$version" <<< "$remote_tags"; then
+            echo "::error::A tag v$version já existe no origin; nunca sobrescrever tags existentes." >&2
+            exit 1
+          fi
+
+          tag="v$version"
+          if [[ "$version" == *-* ]]; then prerelease='true'; else prerelease='false'; fi
+
+          needs_merge='false'
+          if [[ "$EVENT_NAME" == 'workflow_dispatch' && -n "$(printf '%s' "$INPUT_MERGE_BRANCH" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')" ]]; then
+            needs_merge='true'
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+            echo "checkout_ref=$COMMIT_SHA"
+            echo "create_tag=$create_tag"
+            echo "tag_exists=$tag_exists"
+            echo "needs_merge=$needs_merge"
+          } >> "$GITHUB_OUTPUT"
+
+  merge-to-main:
+    name: Fast-forward merge into main
+    needs: prepare
+    if: needs.prepare.outputs.needs_merge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Serializa operações de escrita em main; nunca cancela uma merge em andamento.
+    concurrency:
+      group: release-merge-main
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fast-forward merge into main
+        id: merge
+        shell: bash
+        env:
+          MERGE_BRANCH: ${{ inputs.merge_branch }}
+        run: |
+          set -euo pipefail
+          branch="$(printf '%s' "$MERGE_BRANCH" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          if [[ ! "$branch" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$branch" == -* ]] || [[ "$branch" == *..* ]] || [[ "$branch" == */ ]] || [[ "$branch" == 'main' ]]; then
+            echo "::error::Nome de branch inválido: $branch" >&2
+            exit 1
+          fi
+
+          git fetch origin main "$branch" --prune
+          git checkout -B main origin/main
+          if ! git merge --ff-only "origin/$branch"; then
+            echo "::error::Merge de '$branch' em main não é fast-forward ou há conflitos; resolva manualmente (sem push forçado)." >&2
+            exit 1
+          fi
+          git push origin main
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  validate:
+    name: Validate release commit
+    needs: [prepare, merge-to-main]
+    if: always() && needs.prepare.result == 'success' && (needs.merge-to-main.result == 'success' || needs.merge-to-main.result == 'skipped')
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout exact release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.merge-to-main.outputs.commit_sha || needs.prepare.outputs.checkout_ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Verify checked out commit
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ needs.merge-to-main.outputs.commit_sha || needs.prepare.outputs.checkout_ref }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne $env:EXPECTED_SHA) {
+            throw "Commit validado ($actual) diverge do commit esperado ($env:EXPECTED_SHA)."
+          }
+          Write-Host "Commit validado: $actual"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            Directory.Build.props
+            Directory.Packages.props
+            global.json
+            CorviCode.slnx
+            **/*.csproj
+
+      - name: Restore
+        run: dotnet restore CorviCode.slnx
+
+      - name: Build (Release)
+        run: dotnet build CorviCode.slnx --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test CorviCode.slnx --no-build --configuration Release
+
+      - name: Validate PowerShell scripts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($script in @('bootstrap-ollama.ps1', 'scripts/install.ps1', 'scripts/package-release.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $script), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.ToString() }
+              throw "Parse failed: $script"
+            }
+            Write-Host "Parse OK: $script"
+          }
+
+  publish:
+    name: Publish release
+    needs: [prepare, merge-to-main, validate]
+    if: always() && needs.prepare.result == 'success' && needs.validate.result == 'success' && (needs.merge-to-main.result == 'success' || needs.merge-to-main.result == 'skipped')
+    runs-on: windows-2022
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    # Publicações não se cancelam; publicações da mesma versão são serializadas.
+    concurrency:
+      group: release-publish-${{ needs.prepare.outputs.version }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout exact release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.merge-to-main.outputs.commit_sha || needs.prepare.outputs.checkout_ref }}
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify checked out commit
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ needs.merge-to-main.outputs.commit_sha || needs.prepare.outputs.checkout_ref }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne $env:EXPECTED_SHA) {
+            throw "Commit de publicação ($actual) diverge do commit validado ($env:EXPECTED_SHA)."
+          }
+          Write-Host "Commit de publicação: $actual"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            Directory.Build.props
+            Directory.Packages.props
+            global.json
+            CorviCode.slnx
+            **/*.csproj
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $candidates = @()
+          if (${env:ProgramFiles(x86)}) { $candidates += Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+          if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe' }
+
+          $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
+          if (-not $iscc) {
+            $found = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue
+            if ($found) { $iscc = $found.Source }
+          }
+
+          if (-not $iscc) {
+            Write-Host 'Inno Setup não encontrado; instalando...'
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) {
+              winget install --id JRSoftware.InnoSetup -e --accept-source-agreements --accept-package-agreements
+              if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar o Inno Setup 6 (ISCC.exe).' }
+            }
+            $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
+            if (-not $iscc) {
+              $found = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue
+              if ($found) { $iscc = $found.Source }
+            }
+          }
+
+          if (-not $iscc -or -not (Test-Path -LiteralPath $iscc)) {
+            throw 'ISCC.exe não encontrado após a instalação do Inno Setup.'
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $iscc)
+          Write-Host "ISCC.exe pronto: $iscc"
+
+      - name: Build installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          & pwsh -NoProfile -File scripts/package-release.ps1 -Version $env:VERSION
+          if ($LASTEXITCODE -ne 0) {
+            throw "package-release.ps1 falhou com código $LASTEXITCODE"
+          }
+
+          $installer = "artifacts/release/installer/CorviCode-setup-$env:VERSION-win-x64.exe"
+          $item = Get-Item -LiteralPath $installer -ErrorAction SilentlyContinue
+          if (-not $item -or $item.Length -le 0) {
+            throw "Instalador ausente ou vazio: $installer"
+          }
+          foreach ($file in @('corvi.cmd', 'bootstrap-ollama.ps1')) {
+            if (-not (Test-Path -LiteralPath (Join-Path 'artifacts/release/payload' $file))) {
+              throw "Arquivo ausente no payload: $file"
+            }
+          }
+          Write-Host "Instalador verificado: $($item.FullName) ($($item.Length) bytes)"
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CorviCode-${{ needs.prepare.outputs.version }}-win-x64
+          path: artifacts/release/installer/CorviCode-setup-${{ needs.prepare.outputs.version }}-win-x64.exe
+          if-no-files-found: error
+
+      - name: Ensure tag exists and publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          CREATE_TAG: ${{ needs.prepare.outputs.create_tag }}
+          TAG_EXISTS: ${{ needs.prepare.outputs.tag_exists }}
+          COMMIT_SHA: ${{ needs.merge-to-main.outputs.commit_sha || needs.prepare.outputs.checkout_ref }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $tag = $env:TAG
+          $version = $env:VERSION
+          $installer = "artifacts/release/installer/CorviCode-setup-$version-win-x64.exe"
+          $prerelease = $env:PRERELEASE -eq 'true'
+
+          if ($env:CREATE_TAG -eq 'true' -and $env:TAG_EXISTS -ne 'true') {
+            $remote = @(git ls-remote --tags origin "refs/tags/$tag")
+            if ($remote.Count -gt 0) {
+              throw "A tag $tag já existe no origin; abortando para não sobrescrever tags existentes."
+            }
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git tag -a $tag -m "Release $tag" $env:COMMIT_SHA
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao criar tag $tag ($LASTEXITCODE)" }
+            git push origin $tag
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar tag $tag ($LASTEXITCODE)" }
+            Write-Host "Tag $tag criada no commit $env:COMMIT_SHA."
+          }
+
+          if ($env:CREATE_TAG -eq 'true') {
+            gh release view $tag --json tagName 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              $editArgs = @('release', 'edit', $tag, '--title', "CorviCode $version")
+              if ($prerelease) { $editArgs += '--prerelease' } else { $editArgs += '--no-prerelease' }
+              gh @editArgs
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar o GitHub Release $tag." }
+              # Falha se o asset já existir, evitando sobrescrever artefatos publicados.
+              gh release upload $tag $installer
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao anexar instalador ao GitHub Release $tag." }
+            } else {
+              $createArgs = @('release', 'create', $tag, $installer, '--title', "CorviCode $version", '--target', $env:COMMIT_SHA, '--generate-notes')
+              if ($prerelease) { $createArgs += '--prerelease' }
+              gh @createArgs
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao criar o GitHub Release $tag." }
+            }
+          }

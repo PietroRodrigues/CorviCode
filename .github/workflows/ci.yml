@@ -1,301 +1,69 @@
 name: CI
 
+# Apenas integração contínua: push em main e Pull Requests para main.
+# Tags v* e publicação são tratadas exclusivamente por release.yml.
+# A branch master não existe neste repositório.
 on:
   push:
-    branches: [main, master]
-    tags: ["v*"]
+    branches: [main]
   pull_request:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 'Versão explícita da release (X.Y.Z); vazia = calculada via bump'
-        required: false
-        type: string
-      bump:
-        description: 'Incremento aplicado à última tag v* quando version não é informada'
-        required: false
-        default: patch
-        type: choice
-        options: [patch, minor, major]
-      merge_branch:
-        description: 'Branch a mesclar em main (fast-forward) antes da release; vazia = sem merge'
-        required: false
-        type: string
-      create_tag:
-        description: 'Criar/envia tag v<versão> e publicar o GitHub Release'
-        required: false
-        default: true
-        type: boolean
+    branches: [main]
 
 permissions:
   contents: read
 
+# Cada push na mesma branch (ou cada commit no mesmo PR) substitui a validação
+# anterior. Groups distintos (PRs diferentes, refs diferentes) não se cancelam.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  merge-to-main:
-    if: github.event_name == 'workflow_dispatch' && inputs.merge_branch != ''
-    runs-on: windows-2022
-    permissions:
-      contents: write
-
-    steps:
-    - name: Checkout main
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-        fetch-tags: true
-        ref: main
-        token: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Fast-forward merge into main
-      shell: pwsh
-      env:
-        MERGE_BRANCH: ${{ inputs.merge_branch }}
-      run: |
-        $ErrorActionPreference = 'Stop'
-        $branch = $env:MERGE_BRANCH.Trim()
-        if ($branch -notmatch '^[A-Za-z0-9._/-]+$' -or $branch.StartsWith('-')) {
-          throw "Nome de branch inválido: $branch"
-        }
-        git fetch origin main "$branch" --prune
-        if ($LASTEXITCODE -ne 0) { throw "git fetch falhou ($LASTEXITCODE)" }
-        git checkout -B main origin/main
-        if ($LASTEXITCODE -ne 0) { throw "git checkout falhou ($LASTEXITCODE)" }
-        git merge --ff-only "origin/$branch"
-        if ($LASTEXITCODE -ne 0) {
-          throw "Merge de '$branch' em main não é fast-forward ou há conflitos; resolva manualmente (sem push forçado)."
-        }
-        git push origin main
-        if ($LASTEXITCODE -ne 0) { throw "git push origin main falhou ($LASTEXITCODE)" }
-        Write-Host "Branch '$branch' integrada em main via fast-forward."
-
   build-and-test:
-    needs: merge-to-main
-    if: always() && (needs.merge-to-main.result == 'success' || needs.merge-to-main.result == 'skipped')
+    name: Build and test
+    # windows-2022 é necessário por dependência real dos testes em separadores
+    # de caminho do Windows: HostConfigurationLoaderTests usa "logs-teste\\pi-host.log"
+    # e valida a criação do diretório "logs-teste", o que falha no Linux.
     runs-on: windows-2022
+    timeout-minutes: 15
 
     steps:
-    - name: Checkout
-      uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        global-json-file: global.json
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            Directory.Build.props
+            Directory.Packages.props
+            global.json
+            CorviCode.slnx
+            **/*.csproj
 
-    - name: Restore
-      run: dotnet restore CorviCode.slnx
+      - name: Restore
+        run: dotnet restore CorviCode.slnx
 
-    - name: Build
-      run: dotnet build CorviCode.slnx --no-restore --configuration Release
+      - name: Build (Release)
+        run: dotnet build CorviCode.slnx --no-restore --configuration Release
 
-    - name: Test
-      run: dotnet test CorviCode.slnx --no-build --configuration Release --collect:"XPlat Code Coverage"
+      - name: Test
+        run: dotnet test CorviCode.slnx --no-build --configuration Release
 
-    - name: Validate PowerShell scripts
-      shell: pwsh
-      run: |
-        $ErrorActionPreference = 'Stop'
-        foreach ($script in @('bootstrap-ollama.ps1', 'scripts/install.ps1', 'scripts/package-release.ps1')) {
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD $script), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | ForEach-Object { Write-Error $_.ToString() }
-            throw "Parse failed: $script"
-          }
-          Write-Host "Parse OK: $script"
-        }
-      working-directory: ${{ github.workspace }}
-
-    - name: Ensure Inno Setup is installed
-      shell: pwsh
-      run: |
-        $ErrorActionPreference = 'Stop'
-        $candidates = @()
-        if (${env:ProgramFiles(x86)}) { $candidates += Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
-        if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe' }
-        $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
-        if (-not $iscc) {
-          $found = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue
-          if ($found) { $iscc = $found.Source }
-        }
-        if (-not $iscc) {
-          Write-Host 'Inno Setup not found; installing...'
-          choco install innosetup -y --no-progress
-          if ($LASTEXITCODE -ne 0) {
-            winget install --id JRSoftware.InnoSetup -e --accept-source-agreements --accept-package-agreements
-            if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup 6 (ISCC.exe).' }
-          }
-          $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
-        }
-        if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup.' }
-        Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $iscc)
-        Write-Host "ISCC.exe ready: $iscc"
-      working-directory: ${{ github.workspace }}
-
-    - name: Smoke test package and installer build
-      shell: pwsh
-      run: |
-        $ErrorActionPreference = 'Stop'
-        $version = '0.1.0-ci'
-        pwsh scripts/package-release.ps1 -Version $version
-        if ($LASTEXITCODE -ne 0) {
-          throw "package-release.ps1 falhou com código $LASTEXITCODE"
-        }
-
-        $payload = 'artifacts/release/payload'
-        foreach ($file in @('corvi.cmd', 'bootstrap-ollama.ps1')) {
-          if (-not (Test-Path -LiteralPath (Join-Path $payload $file))) {
-            throw "Arquivo ausente no payload: $file"
-          }
-        }
-
-        $installer = "artifacts/release/installer/CorviCode-setup-$version-win-x64.exe"
-        if (-not (Test-Path -LiteralPath $installer)) {
-          throw "Artefato ausente: $installer"
-        }
-        Write-Host 'Package, launcher scripts and Inno Setup installer built successfully'
-      working-directory: ${{ github.workspace }}
-
-  release:
-    if: always() && (needs.build-and-test.result == 'success') && (needs.merge-to-main.result == 'success' || needs.merge-to-main.result == 'skipped') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_tag))
-    needs: [build-and-test, merge-to-main]
-    runs-on: windows-2022
-    permissions:
-      contents: write
-    concurrency:
-      group: release-${{ github.ref }}
-      cancel-in-progress: false
-
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-        fetch-tags: true
-        token: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        global-json-file: global.json
-
-    - name: Ensure Inno Setup is installed
-      shell: pwsh
-      run: |
-        $ErrorActionPreference = 'Stop'
-        $candidates = @()
-        if (${env:ProgramFiles(x86)}) { $candidates += Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
-        if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe' }
-        $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
-        if (-not $iscc) {
-          $found = Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue
-          if ($found) { $iscc = $found.Source }
-        }
-        if (-not $iscc) {
-          Write-Host 'Inno Setup not found; installing...'
-          choco install innosetup -y --no-progress
-          if ($LASTEXITCODE -ne 0) {
-            winget install --id JRSoftware.InnoSetup -e --accept-source-agreements --accept-package-agreements
-            if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup 6 (ISCC.exe).' }
-          }
-          $iscc = @($candidates | Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
-        }
-        if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup.' }
-        Add-Content -Path $env:GITHUB_PATH -Value (Split-Path -Parent $iscc)
-        Write-Host "ISCC.exe ready: $iscc"
-      working-directory: ${{ github.workspace }}
-
-    - name: Resolve version from tag or input
-      id: version
-      shell: pwsh
-      env:
-        REF: ${{ github.ref }}
-        REF_NAME: ${{ github.ref_name }}
-        INPUT_VERSION: ${{ inputs.version }}
-        INPUT_BUMP: ${{ inputs.bump }}
-      run: |
-        $ErrorActionPreference = 'Stop'
-        if ($env:REF -like 'refs/tags/v*') {
-          $version = $env:REF_NAME -replace '^v', ''
-        } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_VERSION)) {
-          $version = $env:INPUT_VERSION.Trim() -replace '^v', ''
-        } else {
-          $latest = [version]'0.0.0'
-          foreach ($tag in @(git tag --list 'v*')) {
-            if ("$tag".Trim() -match '^v(\d+\.\d+\.\d+)$') {
-              $candidate = [version]$Matches[1]
-              if ($candidate -gt $latest) { $latest = $candidate }
+      - name: Validate PowerShell scripts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($script in @('bootstrap-ollama.ps1', 'scripts/install.ps1', 'scripts/package-release.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $script), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.ToString() }
+              throw "Parse failed: $script"
             }
+            Write-Host "Parse OK: $script"
           }
-          $bump = $env:INPUT_BUMP
-          if ([string]::IsNullOrWhiteSpace($bump)) { $bump = 'patch' }
-          switch ($bump) {
-            'major' { $version = "$($latest.Major + 1).0.0" }
-            'minor' { $version = "$($latest.Major).$($latest.Minor + 1).0" }
-            'patch' { $version = "$($latest.Major).$($latest.Minor).$($latest.Build + 1)" }
-            default { throw "Bump inválido: $bump" }
-          }
-        }
-        if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-          throw "Versão inválida para release: $version"
-        }
-        "version=$version" >> $env:GITHUB_OUTPUT
-        "prerelease=$($version.Contains('-').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-        Write-Host "Release version: $version"
-
-    - name: Ensure tag exists on origin
-      shell: pwsh
-      env:
-        VERSION: ${{ steps.version.outputs.version }}
-      run: |
-        $ErrorActionPreference = 'Stop'
-        $tag = "v$env:VERSION"
-        $remote = @(git ls-remote --tags origin "refs/tags/$tag")
-        if ($remote.Count -gt 0) {
-          Write-Host "Tag $tag já existe no origin; reutilizando."
-          exit 0
-        }
-        if (@(git tag --list $tag).Count -eq 0) {
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git tag -a $tag -m "Release $tag"
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar tag $tag ($LASTEXITCODE)" }
-        }
-        git push origin $tag
-        if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar tag $tag ($LASTEXITCODE)" }
-        Write-Host "Tag $tag criada e enviada ao origin."
-
-    - name: Build installer
-      shell: pwsh
-      env:
-        VERSION: ${{ steps.version.outputs.version }}
-      run: |
-        $ErrorActionPreference = 'Stop'
-        pwsh scripts/package-release.ps1 -Version $env:VERSION
-        if ($LASTEXITCODE -ne 0) {
-          throw "package-release.ps1 falhou com código $LASTEXITCODE"
-        }
-        $installer = "artifacts/release/installer/CorviCode-setup-$env:VERSION-win-x64.exe"
-        if (-not (Test-Path -LiteralPath $installer)) {
-          throw "Artefato ausente: $installer"
-        }
-      working-directory: ${{ github.workspace }}
-
-    - name: Upload release artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: CorviCode-${{ steps.version.outputs.version }}-win-x64
-        path: artifacts/release/installer/CorviCode-setup-${{ steps.version.outputs.version }}-win-x64.exe
-        if-no-files-found: error
-
-    - name: Create GitHub Release
-      uses: softprops/action-gh-release@v2
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        name: CorviCode ${{ steps.version.outputs.version }}
-        generate_release_notes: true
-        prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
-        files: artifacts/release/installer/CorviCode-setup-${{ steps.version.outputs.version }}-win-x64.exe
