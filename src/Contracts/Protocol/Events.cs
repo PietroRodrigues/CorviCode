@@ -1,4 +1,4 @@
-// Eventos do Harness para a TUI. stream_delta com Final encerra o turno;
+// Eventos do host CorviCode para a TUI. stream_delta com Final encerra o turno;
 // tool_request espera um tool_decision antes de executar a ferramenta.
 using Contracts.Models;
 

@@ -22,7 +22,7 @@ jobs:
   build-and-test:
     name: Build and test
     # windows-2022 é necessário por dependência real dos testes em separadores
-    # de caminho do Windows: HostConfigurationLoaderTests usa "logs-teste\\pi-host.log"
+    # de caminho do Windows: HostConfigurationLoaderTests usa "logs-teste\\corvicode-host.log"
     # e valida a criação do diretório "logs-teste", o que falha no Linux.
     runs-on: windows-2022
     timeout-minutes: 15

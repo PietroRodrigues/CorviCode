@@ -3,10 +3,10 @@ using Microsoft.Extensions.Logging;
 using Contracts.Models;
 using Core.Engine;
 using Core.Policies;
-using Harness.Logging;
+using CorviCode.Logging;
 using Infrastructure.Options;
 
-namespace Harness.Configuration;
+namespace CorviCode.Configuration;
 
 public sealed record HostConfiguration(
     OllamaSettings Ollama,

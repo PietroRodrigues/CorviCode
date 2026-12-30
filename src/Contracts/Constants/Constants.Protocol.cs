@@ -1,4 +1,4 @@
-// Parte da fonte única de literais compartilhados por Contracts, Core, Infrastructure e Harness.
+// Parte da fonte única de literais compartilhados por Contracts, Core, Infrastructure e CorviCode.
 namespace Contracts.Constants;
 
 public static partial class Constants

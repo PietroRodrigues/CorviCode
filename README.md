@@ -4,7 +4,7 @@
 
 **Status: em desenvolvimento ativo.** O núcleo de execução, a TUI e a CLI de terminal, as ferramentas locais, a persistência de sessões e a pipeline de validação estão implementados. Recursos e contratos ainda podem evoluir; este README e `Contracts` descrevem o comportamento implementado no repositório.
 
-O CorviCode é um *harness* — ambiente de execução controlado — para um assistente de IA no terminal. A interface padrão é a **TUI `corvi`** (`src/Tui/`, Terminal.Gui v2): turnos em streaming, abas, menu `/`, aprovação de ferramentas e doctor. `corvi --mini` abre o **REPL** (`src/Cli/`). Sem terminal interativo (pipe/CI), a TUI cai automaticamente para o REPL. Não há protocolo NDJSON nem serviço local — a comunicação interface↔núcleo é in-process (decisões D1/D2 em `docs/BacklogTUI.md`).
+O CorviCode é um *ambiente de execução controlado* para um assistente de IA no terminal. A interface padrão é a **TUI `corvi`** (`src/Tui/`, Terminal.Gui v2): turnos em streaming, abas, menu `/`, aprovação de ferramentas e doctor. `corvi --mini` abre o **REPL** (`src/Cli/`). Sem terminal interativo (pipe/CI), a TUI cai automaticamente para o REPL. Não há protocolo NDJSON nem serviço local — a comunicação interface↔núcleo é in-process (decisões D1/D2 em `docs/BacklogTUI.md`).
 
 Hoje o único provider implementado é o **Ollama local**. A arquitetura foi preparada para receber outros providers, inclusive remotos com chave de API, mas isso ainda é evolução planejada — não é comportamento atual. Não há telemetria externa: diagnósticos e eventos ficam em arquivos locais em `artifacts/debug/`.
 
@@ -29,7 +29,7 @@ O CorviCode permite:
 - conversar com um modelo rodando no computador, com resposta em streaming;
 - cancelar um turno sem encerrar a sessão;
 - usar ferramentas de leitura, busca, listagem e edição de arquivos, com aprovação para operações sensíveis;
-- manter o agente preso a uma pasta de trabalho (`PI_WORKSPACE`) e a regras de segurança;
+- manter o agente preso a uma pasta de trabalho (`CORVICODE_WORKSPACE`) e a regras de segurança;
 - salvar e recuperar conversas em `.corvicode/sessions/` (transcript append-only + metadados);
 - inspecionar toda a comunicação entre interface e backend pelos logs locais.
 
@@ -163,7 +163,7 @@ Depois, em uma **nova** janela do `cmd.exe`, PowerShell ou Windows Terminal, abr
 corvi
 ```
 
-O diretório atual do terminal é usado como workspace (`PI_WORKSPACE`), sem mudar o `cwd`. Antes de abrir a CLI, `bootstrap-ollama.ps1` garante o Ollama e o modelo padrão `qwen2.5:3b` (ou `$env:PI_MODEL`), baixando-o se necessário; configure `$env:OLLAMA_BASE_URL` para outro host. Use `/model` na CLI para listar e trocar entre os modelos baixados em runtime, e `$env:PI_NUM_CTX` para ajustar o `num_ctx` (padrão `4096`).
+O diretório atual do terminal é usado como workspace (`CORVICODE_WORKSPACE`), sem mudar o `cwd`. Antes de abrir a CLI, `bootstrap-ollama.ps1` garante o Ollama e o modelo padrão `qwen2.5:3b` (ou `$env:CORVICODE_MODEL`), baixando-o se necessário; configure `$env:OLLAMA_BASE_URL` para outro host. Use `/model` na CLI para listar e trocar entre os modelos baixados em runtime, e `$env:CORVICODE_NUM_CTX` para ajustar o `num_ctx` (padrão `4096`).
 
 <!-- MÍDIA:
 
@@ -206,7 +206,7 @@ dotnet run --project src/CorviCode.csproj -- -s   # mostra a configuração reso
 dotnet run --project src/CorviCode.csproj -- -m list   # lista os modelos do Ollama
 ```
 
-> **Tool calling:** o padrão `qwen2.5:3b` pertence à família `qwen2.5`, detectada como compatível com ferramentas. Outro exemplo: `PI_MODEL=qwen3:4b`. Na CLI, `/model` lista os modelos baixados no Ollama e `/model <nome>` (ou `/model <número>`) troca o modelo ativo da sessão sem reiniciar o harness.
+> **Tool calling:** o padrão `qwen2.5:3b` pertence à família `qwen2.5`, detectada como compatível com ferramentas. Outro exemplo: `CORVICODE_MODEL=qwen3:4b`. Na CLI, `/model` lista os modelos baixados no Ollama e `/model <nome>` (ou `/model <número>`) troca o modelo ativo da sessão sem reiniciar o host.
 
 ## Como funciona em execução
 
@@ -295,11 +295,11 @@ O mapa completo de teclado da TUI está em `docs/BacklogTUI.md` (local, ignorado
 
 | Ferramenta | O que faz | Limite / decisão |
 |---|---|---|
-| `read_file` | Lê arquivos por faixa de linhas. | Respeita `PI_WORKSPACE` e limite de bytes. |
+| `read_file` | Lê arquivos por faixa de linhas. | Respeita `CORVICODE_WORKSPACE` e limite de bytes. |
 | `search_code` | Busca texto literal respeitando `.gitignore`. | Timeout e número máximo de resultados. |
 | `list_directory` | Lista pastas e arquivos com profundidade limitada. | Respeita `.gitignore`, sandbox e limite de itens. |
 | `edit_file` | Cria arquivos (`create_file`) e edita por trecho ou número de linha. | Exige aprovação; grava de forma atômica com backup em caso de falha. |
-| `execute_shell` | Executa comando sem shell automático. | Desativada por padrão; habilite com `PI_ALLOW_SHELL=1`. |
+| `execute_shell` | Executa comando sem shell automático. | Desativada por padrão; habilite com `CORVICODE_ALLOW_SHELL=1`. |
 
 Regras transversais:
 

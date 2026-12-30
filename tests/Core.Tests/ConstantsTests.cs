@@ -34,7 +34,7 @@ public class ConstantsTests
     private static readonly (string Name, Regex Pattern)[] Rules =
     [
         ("URL ou endpoint", new Regex(@"https?://|/api/(tags|chat|generate)", RegexOptions.IgnoreCase)),
-        ("variável de ambiente", new Regex(@"\b(PI|OLLAMA|DOTNET)_[A-Z0-9_]+")),
+        ("variável de ambiente", new Regex(@"\b(CORVICODE|PI|OLLAMA|DOTNET)_[A-Z0-9_]+")),
         ("modelo conhecido", new Regex(@"\bqwen[0-9.-]*\b|llama3(\.2)?|deepseek-r1|phi4:", RegexOptions.IgnoreCase)),
         ("número fixo", new Regex(@"\b(32768|65536|8000|1048576|4096|1000000|11434)\b")),
         ("chave JSON", new Regex(@"""(response|done|message|tool_calls|function|arguments|content|role|path|filePath|file|prompt_eval_count|eval_count)""")),
@@ -97,7 +97,7 @@ public class ConstantsTests
     {
         Assert.Contains(Rules, rule =>
             rule.Name == "variável de ambiente" &&
-            rule.Pattern.IsMatch("Environment.GetEnvironmentVariable(\"PI_MODEL\")"));
+            rule.Pattern.IsMatch("Environment.GetEnvironmentVariable(\"CORVICODE_MODEL\")"));
         Assert.Contains(Rules, rule =>
             rule.Name == "texto em português" &&
             rule.Pattern.IsMatch("\"Arquivo não encontrado\""));
@@ -116,6 +116,8 @@ public class ConstantsTests
         Assert.Equal(32768, Cst.Limits.ContextWindowTokens);
         Assert.Equal("/api/tags", Cst.Endpoints.Tags);
         Assert.Equal("OLLAMA_STOP_ON_EXIT", Cst.Env.OllamaStopOnExit);
+        Assert.Equal("CORVICODE_MODEL", Cst.Env.CorviCodeModel);
+        Assert.Equal("PI_MODEL", Cst.Env.PiModel);
     }
 
     private static string FindRepoRoot()

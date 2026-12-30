@@ -1,7 +1,7 @@
 // Provider que direciona todos os logs do host para um arquivo em artifacts/debug.
 using Microsoft.Extensions.Logging;
 
-namespace Harness.Logging;
+namespace CorviCode.Logging;
 
 internal sealed class HostFileLoggerProvider(string path) : ILoggerProvider
 {

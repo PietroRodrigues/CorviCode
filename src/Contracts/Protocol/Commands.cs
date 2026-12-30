@@ -1,4 +1,4 @@
-// Comandos da TUI para o Harness. O correlationId do envelope identifica o turno.
+// Comandos da TUI para o host CorviCode. O correlationId do envelope identifica o turno.
 using Contracts.Models;
 
 namespace Contracts.Protocol;

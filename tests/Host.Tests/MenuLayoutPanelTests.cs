@@ -259,7 +259,7 @@ public class MenuLayoutPanelTests : IDisposable
         Assert.True(_chat.Frame.Height >= Cst.TuiLimits.MenuChatMinHeight);
     }
 
-    private sealed class SmallHarness(
+    private sealed class SmallHost(
         IApplication app,
         Window root,
         ChatView chat,
@@ -290,7 +290,7 @@ public class MenuLayoutPanelTests : IDisposable
         }
     }
 
-    private static SmallHarness CreateSmall(int width, int height)
+    private static SmallHost CreateSmall(int width, int height)
     {
         Theme.EnsureRegistered();
         var app = FakeDriver.CreateInitialized(width: width, height: height);
@@ -304,7 +304,7 @@ public class MenuLayoutPanelTests : IDisposable
             root, new TabBarView(), chat, input, status, approval, menu, new ToastView());
         var token = app.Begin(root);
         app.LayoutAndDraw(true);
-        return new SmallHarness(app, root, chat, input, status, approval, menu, token);
+        return new SmallHost(app, root, chat, input, status, approval, menu, token);
     }
 
     public void Dispose()

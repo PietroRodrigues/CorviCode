@@ -14,8 +14,8 @@
       "console": "integratedTerminal",
       "stopAtEntry": false,
       "env": {
-        "PI_WORKSPACE": "${workspaceFolder}",
-        "PI_DEBUG": "1"
+        "CORVICODE_WORKSPACE": "${workspaceFolder}",
+        "CORVICODE_DEBUG": "1"
       }
     }
   ]

@@ -1,7 +1,7 @@
 // O encerramento do Ollama é opt-in e controlado por variável de ambiente.
 using System.IO;
 using Microsoft.Extensions.Configuration;
-using Harness.Configuration;
+using CorviCode.Configuration;
 using Xunit;
 
 namespace Host.Tests;
@@ -11,10 +11,10 @@ public class HostConfigurationLoaderTests
     [Fact]
     public void LogPath_VariavelAbsoluta_RespeitadaECriada()
     {
-        var alvo = Path.Combine(Path.GetTempPath(), "corvicode-test-log", "pi-host.log");
+        var alvo = Path.Combine(Path.GetTempPath(), "corvicode-test-log", "corvicode-host.log");
         if (Directory.Exists(Path.GetDirectoryName(alvo))) Directory.Delete(Path.GetDirectoryName(alvo)!, true);
 
-        WithEnv("PI_HOST_LOG", alvo, () =>
+        WithEnv("CORVICODE_HOST_LOG", alvo, () =>
         {
             var resultado = HostConfigurationLoader.Load(Configuration()).LogPath;
 
@@ -26,11 +26,11 @@ public class HostConfigurationLoaderTests
     [Fact]
     public void LogPath_VariavelRelativa_ResolvidaContraWorkingDirectory()
     {
-        WithEnv("PI_HOST_LOG", "logs-teste\\pi-host.log", () =>
+        WithEnv("CORVICODE_HOST_LOG", "logs-teste\\corvicode-host.log", () =>
         {
             var resultado = HostConfigurationLoader.Load(Configuration()).LogPath;
 
-            Assert.EndsWith("logs-teste\\pi-host.log", Path.GetFullPath(resultado));
+            Assert.EndsWith("logs-teste\\corvicode-host.log", Path.GetFullPath(resultado));
             Assert.True(Directory.Exists(Path.Combine(Directory.GetCurrentDirectory(), "logs-teste")));
         });
     }
@@ -38,11 +38,11 @@ public class HostConfigurationLoaderTests
     [Fact]
     public void LogPath_SemVariavelDev_RetornaCaminhoNaRaizDoRepo()
     {
-        WithEnv("PI_HOST_LOG", null, () =>
+        WithEnv("CORVICODE_HOST_LOG", null, () =>
         {
             var resultado = HostConfigurationLoader.Load(Configuration()).LogPath;
 
-            Assert.EndsWith(Path.Combine("artifacts", "debug", "pi-host.log"), Path.GetFullPath(resultado));
+            Assert.EndsWith(Path.Combine("artifacts", "debug", "corvicode-host.log"), Path.GetFullPath(resultado));
             Assert.True(Directory.Exists(Path.GetDirectoryName(resultado)!));
         });
     }
@@ -78,11 +78,28 @@ public class HostConfigurationLoaderTests
     [InlineData("0", false)]
     public void AllowShell_ContinuaRespeitandoVariavel(string value, bool expected)
     {
-        WithEnv("PI_ALLOW_SHELL", value, () =>
+        WithEnv("CORVICODE_ALLOW_SHELL", value, () =>
         {
             var configuration = Configuration();
 
             Assert.Equal(expected, HostConfigurationLoader.Load(configuration).Tools.AllowShell);
+        });
+    }
+
+    [Fact]
+    public void VariaveisLegadasPi_FuncionamComoFallbackEPerdemParaPrefixoAtual()
+    {
+        var atual = Path.Combine(Path.GetTempPath(), "corvicode-test-log", "atual.log");
+        var legado = Path.Combine(Path.GetTempPath(), "corvicode-test-log", "legado.log");
+
+        WithEnvs([("CORVICODE_HOST_LOG", (string?)null), ("PI_HOST_LOG", legado)], () =>
+        {
+            Assert.Equal(Path.GetFullPath(legado), Path.GetFullPath(HostConfigurationLoader.Load(Configuration()).LogPath));
+        });
+
+        WithEnvs([("CORVICODE_HOST_LOG", atual), ("PI_HOST_LOG", legado)], () =>
+        {
+            Assert.Equal(Path.GetFullPath(atual), Path.GetFullPath(HostConfigurationLoader.Load(Configuration()).LogPath));
         });
     }
 
@@ -98,17 +115,20 @@ public class HostConfigurationLoaderTests
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 
-    private static void WithEnv(string name, string? value, Action action)
+    private static void WithEnv(string name, string? value, Action action) =>
+        WithEnvs([(name, value)], action);
+
+    private static void WithEnvs((string Name, string? Value)[] values, Action action)
     {
-        var previous = Environment.GetEnvironmentVariable(name);
+        var previous = values.Select(v => (v.Name, Value: Environment.GetEnvironmentVariable(v.Name))).ToArray();
         try
         {
-            Environment.SetEnvironmentVariable(name, value);
+            foreach (var (name, value) in values) Environment.SetEnvironmentVariable(name, value);
             action();
         }
         finally
         {
-            Environment.SetEnvironmentVariable(name, previous);
+            foreach (var (name, value) in previous) Environment.SetEnvironmentVariable(name, value);
         }
     }
 }

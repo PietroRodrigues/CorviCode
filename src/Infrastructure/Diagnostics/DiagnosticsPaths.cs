@@ -2,6 +2,7 @@
 // auxiliares (Ollama, supervisor) sem depender do ILogger do host.
 using System.Collections.Concurrent;
 using System.Globalization;
+using Contracts.Configuration;
 using Contracts.Constants;
 
 namespace Infrastructure.Diagnostics;
@@ -12,16 +13,16 @@ public static class DiagnosticsPaths
 
     private static readonly ConcurrentDictionary<string, object> Gates = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Diretório de diagnóstico: PI_HOST_LOG, PI_DEBUG_LOG_DIR ou artifacts/debug.</summary>
+    /// <summary>Diretório de diagnóstico: CORVICODE_HOST_LOG, CORVICODE_DEBUG_LOG_DIR ou artifacts/debug.</summary>
     public static string DebugDirectory()
     {
-        var hostLog = Environment.GetEnvironmentVariable(Constants.Env.PiHostLog);
+        var hostLog = EnvVars.Get(Constants.Env.CorviCodeHostLog, Constants.Env.PiHostLog);
         if (!string.IsNullOrWhiteSpace(hostLog))
         {
             return Path.GetDirectoryName(Path.GetFullPath(hostLog))!;
         }
 
-        var debugLogDir = Environment.GetEnvironmentVariable(Constants.Env.PiDebugLogDir);
+        var debugLogDir = EnvVars.Get(Constants.Env.CorviCodeDebugLogDir, Constants.Env.PiDebugLogDir);
         if (!string.IsNullOrWhiteSpace(debugLogDir))
         {
             return Path.GetFullPath(debugLogDir);
@@ -36,7 +37,7 @@ public static class DiagnosticsPaths
     public static string File(string fileName) => Path.Combine(DebugDirectory(), fileName);
 
     /// <summary>
-    /// Trunca o arquivo para uma nova execução. PI_KEEP_LOGS=1 preserva o
+    /// Trunca o arquivo para uma nova execução. CORVICODE_KEEP_LOGS=1 preserva o
     /// histórico anterior; falhas de IO nunca propagam.
     /// </summary>
     public static void Reset(string path)
@@ -72,7 +73,7 @@ public static class DiagnosticsPaths
 
     public static bool KeepLogs()
     {
-        var value = Environment.GetEnvironmentVariable(Constants.Env.PiKeepLogs);
+        var value = EnvVars.Get(Constants.Env.CorviCodeKeepLogs, Constants.Env.PiKeepLogs);
         return value == Constants.Protocol.TrueValue ||
                string.Equals(value, Constants.Protocol.TrueWord, StringComparison.OrdinalIgnoreCase);
     }

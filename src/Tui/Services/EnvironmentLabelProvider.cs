@@ -4,7 +4,7 @@
 // Finalidade: compor o rótulo da linha 1 do rodapé sem I/O acoplado à view.
 using System.Diagnostics;
 using Contracts.Constants;
-using Harness.Process;
+using CorviCode.SystemProcess;
 using Cst = Contracts.Constants.Constants;
 
 namespace CorviCode.Tui.Services;

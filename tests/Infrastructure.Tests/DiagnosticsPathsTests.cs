@@ -11,7 +11,7 @@ public class DiagnosticsPathsTests
     public void Reset_TruncaArquivoExistente()
     {
         var directory = TemporaryDirectory();
-        var path = Path.Combine(directory, "artifacts", "debug", "pi-host.log");
+        var path = Path.Combine(directory, "artifacts", "debug", "corvicode-host.log");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "conteudo antigo");
 
@@ -31,7 +31,7 @@ public class DiagnosticsPathsTests
     public void Reset_ComKeepLogs_PreservaHistorico()
     {
         var directory = TemporaryDirectory();
-        var path = Path.Combine(directory, "pi-host.log");
+        var path = Path.Combine(directory, "corvicode-host.log");
         Directory.CreateDirectory(directory);
         File.WriteAllText(path, "conteudo antigo");
 

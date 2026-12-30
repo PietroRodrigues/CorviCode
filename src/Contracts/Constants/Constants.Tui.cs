@@ -243,7 +243,7 @@ public static partial class Constants
         public const string ThemeDensity = "Densidade do HUD";
         public const string Keys = "Atalhos de teclado";
         public const string KeysHelp = "Ver mapa de teclas";
-        public const string Doctor = "Diagnóstico do Harness";
+        public const string Doctor = "Diagnóstico do CorviCode";
         public const string DoctorBackend = "Status do backend";
         public const string DoctorLogs = "Logs recentes";
 

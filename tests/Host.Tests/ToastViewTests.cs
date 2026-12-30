@@ -182,7 +182,7 @@ public class ToastViewTests : IDisposable
         Assert.True(small.Toast.Frame.Y + small.Toast.Frame.Height <= height);
     }
 
-    private sealed class SmallHarness(
+    private sealed class SmallHost(
         IApplication app,
         Window root,
         ToastView toast,
@@ -203,7 +203,7 @@ public class ToastViewTests : IDisposable
         }
     }
 
-    private SmallHarness ToastAt(int width, int height)
+    private SmallHost ToastAt(int width, int height)
     {
         Theme.EnsureRegistered();
         var app = FakeDriver.CreateInitialized(width: width, height: height);
@@ -220,7 +220,7 @@ public class ToastViewTests : IDisposable
             toast);
         var token = app.Begin(root);
         app.LayoutAndDraw(true);
-        return new SmallHarness(app, root, toast, token);
+        return new SmallHost(app, root, toast, token);
     }
 
     public void Dispose()

@@ -6,7 +6,8 @@ $baseUrl = $env:OLLAMA_BASE_URL
 if ([string]::IsNullOrWhiteSpace($baseUrl)) { $baseUrl = 'http://127.0.0.1:11434' }
 $baseUrl = $baseUrl.Trim().TrimEnd('/')
 
-$model = $env:PI_MODEL
+$model = $env:CORVICODE_MODEL
+if ([string]::IsNullOrWhiteSpace($model)) { $model = $env:PI_MODEL }
 if ([string]::IsNullOrWhiteSpace($model)) { $model = 'qwen2.5:3b' }
 $model = $model.Trim()
 

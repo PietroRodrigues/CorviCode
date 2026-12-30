@@ -1,15 +1,16 @@
 // Faz o binding das seções, aplica variáveis de ambiente e resolve workspace/log.
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Contracts.Configuration;
 using Contracts.Constants;
 using Contracts.Models;
 using Core.Engine;
 using Core.Policies;
-using Harness.Process;
+using CorviCode.SystemProcess;
 using Infrastructure.Diagnostics;
 using Infrastructure.Options;
 
-namespace Harness.Configuration;
+namespace CorviCode.Configuration;
 
 public static class HostConfigurationLoader
 {
@@ -31,7 +32,7 @@ public static class HostConfigurationLoader
         agent.ContextWindowTokens = Math.Min(agent.ContextWindowTokens, ollama.NumCtx);
 
         var workspace = Path.GetFullPath(
-            Environment.GetEnvironmentVariable(Constants.Env.PiWorkspace) ?? Directory.GetCurrentDirectory());
+            EnvVars.Get(Constants.Env.CorviCodeWorkspace, Constants.Env.PiWorkspace) ?? Directory.GetCurrentDirectory());
         var sandbox = new WorkspaceSandboxPolicy(workspace, tools.AllowedFolders, tools.AllowShell);
 
         var initialSession = SessionSnapshot.Create(
@@ -54,7 +55,7 @@ public static class HostConfigurationLoader
                 agent.ContextWindowTokens,
                 agent.MaxHistoryMessages),
             initialSession,
-            ParseLevel(Environment.GetEnvironmentVariable(Constants.Env.PiLogLevel)),
+            ParseLevel(EnvVars.Get(Constants.Env.CorviCodeLogLevel, Constants.Env.PiLogLevel)),
             ResolveLogPath());
     }
 
@@ -65,9 +66,9 @@ public static class HostConfigurationLoader
         SessionSettings sessions)
     {
         ollama.BaseUrl = Environment.GetEnvironmentVariable(Constants.Env.OllamaBaseUrl) ?? ollama.BaseUrl;
-        ollama.Model = Environment.GetEnvironmentVariable(Constants.Env.PiModel) ?? ollama.Model;
+        ollama.Model = EnvVars.Get(Constants.Env.CorviCodeModel, Constants.Env.PiModel) ?? ollama.Model;
         if (int.TryParse(
-                Environment.GetEnvironmentVariable(Constants.Env.PiNumCtx),
+                EnvVars.Get(Constants.Env.CorviCodeNumCtx, Constants.Env.PiNumCtx),
                 out var numCtx) &&
             numCtx is >= Constants.Limits.MinimumModelContextTokens and <= Constants.Limits.MaximumModelContextTokens)
         {
@@ -84,17 +85,17 @@ public static class HostConfigurationLoader
             ollama.StopOnExit);
 
         if (int.TryParse(
-                Environment.GetEnvironmentVariable(Constants.Env.PiContextWindowTokens),
+                EnvVars.Get(Constants.Env.CorviCodeContextWindowTokens, Constants.Env.PiContextWindowTokens),
                 out var context))
         {
             agent.ContextWindowTokens = context;
         }
 
         sessions.Directory =
-            Environment.GetEnvironmentVariable(Constants.Env.PiSessionDir) ?? sessions.Directory;
+            EnvVars.Get(Constants.Env.CorviCodeSessionDir, Constants.Env.PiSessionDir) ?? sessions.Directory;
 
         tools.AllowShell = ParseBool(
-            Environment.GetEnvironmentVariable(Constants.Env.PiAllowShell),
+            EnvVars.Get(Constants.Env.CorviCodeAllowShell, Constants.Env.PiAllowShell),
             tools.AllowShell);
     }
 
@@ -113,7 +114,7 @@ public static class HostConfigurationLoader
 
     private static string ResolveLogPath()
     {
-        var configured = Environment.GetEnvironmentVariable(Constants.Env.PiHostLog) ??
+        var configured = EnvVars.Get(Constants.Env.CorviCodeHostLog, Constants.Env.PiHostLog) ??
                          Path.Combine(
                              DiagnosticsPaths.DebugDirectory(),
                              Constants.Paths.HostLogFileName);

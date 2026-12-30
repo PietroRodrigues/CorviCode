@@ -31,12 +31,12 @@ O diretório atual do terminal é usado como workspace.
    ollama pull qwen2.5:3b
    ```
 
-3. (Opcional) copie `.env.example` para `.env` na pasta da instalação e ajuste `PI_MODEL`, `OLLAMA_BASE_URL` ou outros parâmetros.
+3. (Opcional) copie `.env.example` para `.env` na pasta da instalação e ajuste `CORVICODE_MODEL`, `OLLAMA_BASE_URL` ou outros parâmetros.
 
 Para usar ferramentas como `read_file` com chamadas de função, escolha um modelo com suporte a tool calling, por exemplo:
 
 ```powershell
-PI_MODEL=qwen3-6b-iq2-local
+CORVICODE_MODEL=qwen3-6b-iq2-local
 ```
 
 ## Durante o uso
@@ -56,7 +56,7 @@ PI_MODEL=qwen3-6b-iq2-local
 
 No REPL (`corvi --mini`), `Ctrl+C` ocioso encerra o programa.
 
-Conversas ficam em `.corvicode/sessions/` dentro do diretório de trabalho (`PI_WORKSPACE`). Logs de diagnóstico ficam em `artifacts/debug/`.
+Conversas ficam em `.corvicode/sessions/` dentro do diretório de trabalho (`CORVICODE_WORKSPACE`). Logs de diagnóstico ficam em `artifacts/debug/`.
 
 ## Se algo aparecer estranho ao abrir
 

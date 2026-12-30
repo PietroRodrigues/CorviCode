@@ -1,4 +1,4 @@
-// Parte da fonte única de literais compartilhados por Contracts, Core, Infrastructure e Harness.
+// Parte da fonte única de literais compartilhados por Contracts, Core, Infrastructure e CorviCode.
 namespace Contracts.Constants;
 
 public static partial class Constants
@@ -18,7 +18,7 @@ public static partial class Constants
         public const int StartupTimeoutSeconds = Timeouts.StartupSeconds;
         public const bool StopOnExit = false;
         public const string SystemPrompt =
-            "Você é Pi, um assistente local. Fale português do Brasil, seja claro e não invente informações.";
+            "Você é CorviCode, um assistente local. Fale português do Brasil, seja claro e não invente informações.";
         public const int ContextWindowTokens = Limits.ContextWindowTokens;
         public const int MaxHistoryMessages = Limits.HistoryMessages;
         public const string AgentName = "geral";
@@ -60,11 +60,11 @@ public static partial class Constants
         public const string BinFolderName = "bin";
         public const string ArtifactsFolderName = "artifacts";
         public const string DebugFolderName = "debug";
-        public const string HostLogFileName = "pi-host.log";
-        public const string SupervisorLogFileName = "pi-supervisor.log";
+        public const string HostLogFileName = "corvicode-host.log";
+        public const string SupervisorLogFileName = "corvicode-supervisor.log";
         public const string OllamaLogFileName = "ollama.log";
-        public const string HarnessDllFileName = "CorviCode.dll";
-        public const string HarnessFolderName = ".corvicode";
+        public const string HostDllFileName = "CorviCode.dll";
+        public const string CorviCodeFolderName = ".corvicode";
         public const char WindowsSeparator = '\\';
         public const char UnixSeparator = '/';
         public static readonly char[] SessionIdSafeSpecialCharacters = ['-', '_'];
@@ -104,16 +104,29 @@ public static partial class Constants
     /// <summary>Nomes de variáveis de ambiente e caracteres do formato .env.</summary>
     // Origem: variáveis de ambiente lidas na inicialização
     // Finalidade: nomes de variáveis e caracteres do formato .env.
+    // O prefixo CORVICODE_* tem precedência; os aliases PI_* são mantidos para
+    // retrocompatibilidade com instalações e arquivos .env anteriores.
     public static class Env
     {
         public const string OllamaBaseUrl = "OLLAMA_BASE_URL";
         public const string OllamaHost = "OLLAMA_HOST";
         public const string OllamaModels = "OLLAMA_MODELS";
-        public const string PiModel = "PI_MODEL";
-        public const string PiNumCtx = "PI_NUM_CTX";
         public const string OllamaExecutable = "OLLAMA_EXECUTABLE";
         public const string OllamaAutoStart = "OLLAMA_AUTO_START";
         public const string OllamaStopOnExit = "OLLAMA_STOP_ON_EXIT";
+        public const string CorviCodeModel = "CORVICODE_MODEL";
+        public const string CorviCodeNumCtx = "CORVICODE_NUM_CTX";
+        public const string CorviCodeLogLevel = "CORVICODE_LOG_LEVEL";
+        public const string CorviCodeContextWindowTokens = "CORVICODE_CONTEXT_WINDOW_TOKENS";
+        public const string CorviCodeSessionDir = "CORVICODE_SESSION_DIR";
+        public const string CorviCodeAllowShell = "CORVICODE_ALLOW_SHELL";
+        public const string CorviCodeDebug = "CORVICODE_DEBUG";
+        public const string CorviCodeDebugLogDir = "CORVICODE_DEBUG_LOG_DIR";
+        public const string CorviCodeWorkspace = "CORVICODE_WORKSPACE";
+        public const string CorviCodeHostLog = "CORVICODE_HOST_LOG";
+        public const string CorviCodeKeepLogs = "CORVICODE_KEEP_LOGS";
+        public const string PiModel = "PI_MODEL";
+        public const string PiNumCtx = "PI_NUM_CTX";
         public const string PiLogLevel = "PI_LOG_LEVEL";
         public const string PiContextWindowTokens = "PI_CONTEXT_WINDOW_TOKENS";
         public const string PiSessionDir = "PI_SESSION_DIR";

@@ -141,7 +141,7 @@ public sealed class OllamaBootstrapper(
         CleanupAfterTimeout(owned);
     }
 
-    // Um Ollama iniciado pelo Pi que não abriu a porta não deve ficar vivo:
+    // Um Ollama iniciado pelo CorviCode que não abriu a porta não deve ficar vivo:
     // na próxima execução ele seria detectado como "local" e bloquearia a subida.
     private void CleanupAfterTimeout(Process? owned)
     {

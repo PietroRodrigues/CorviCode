@@ -1,4 +1,4 @@
-// Precedência do modelo persistido na sessão sobre PI_MODEL/appsettings/fallback.
+// Precedência do modelo persistido na sessão sobre CORVICODE_MODEL/appsettings/fallback.
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -42,7 +42,7 @@ public class ModelSessionPrecedenceTests
         }
 
         // Reabertura em um novo registry (nova execução do processo): o modelo
-        // trocado via /model vence o modelo inicial da configuração/PI_MODEL.
+        // trocado via /model vence o modelo inicial da configuração/CORVICODE_MODEL.
         var reopened = CreateRegistry(sessions, new RecordingSink());
         Assert.Equal(SwitchedModel, (await reopened.GetAsync("s1")).Model);
     }

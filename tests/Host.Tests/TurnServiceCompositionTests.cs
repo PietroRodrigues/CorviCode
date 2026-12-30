@@ -3,8 +3,8 @@
 using CorviCode.App;
 using CorviCode.Tui.Services;
 using Core.Abstractions;
-using Harness.Configuration;
-using Harness.DependencyInjection;
+using CorviCode.Configuration;
+using CorviCode.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Xunit;

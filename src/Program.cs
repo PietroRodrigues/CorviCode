@@ -5,7 +5,7 @@
 using CorviCode.Cli;
 using CorviCode.Tui.App;
 using Contracts.Constants;
-using Harness.Configuration;
+using CorviCode.Configuration;
 
 EnvFileLoader.Load();
 

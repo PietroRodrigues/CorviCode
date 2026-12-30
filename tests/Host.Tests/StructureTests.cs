@@ -284,7 +284,7 @@ public class StructureTests
         {
             var code = File.ReadAllText(file);
             Assert.DoesNotContain("Infrastructure", code, StringComparison.Ordinal);
-            Assert.DoesNotContain("Harness", code, StringComparison.Ordinal);
+            Assert.DoesNotContain("CorviCode", code, StringComparison.Ordinal);
         }
     }
 

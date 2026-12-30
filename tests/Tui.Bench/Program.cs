@@ -36,8 +36,8 @@ using CorviCode.Tui.State;
 using CorviCode.Tui.Views;
 using Core.Abstractions;
 using Core.Engine;
-using Harness.Configuration;
-using Harness.DependencyInjection;
+using CorviCode.Configuration;
+using CorviCode.DependencyInjection;
 using Infrastructure.Llm;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -198,7 +198,7 @@ public static class Program
         }, cancellationToken);
 
         // Token do turno (como o cts da TUI): o cancelamento do cenário D
-        // cancela apenas o turno, não o harness.
+        // cancela apenas o turno, não o host.
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         // Cenário D (FIX_TUI): cancela o turno N ms após o 1º fragmento —

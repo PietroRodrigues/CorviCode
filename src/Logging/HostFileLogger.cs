@@ -2,7 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Contracts.Constants;
 
-namespace Harness.Logging;
+namespace CorviCode.Logging;
 
 internal sealed class HostFileLogger(string path, string category, object gate) : ILogger
 {

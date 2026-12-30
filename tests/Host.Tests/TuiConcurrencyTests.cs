@@ -9,7 +9,7 @@
 // flag de shutdown) são privados — os fluxos de renomeação e doctor backend
 // usam exatamente o mesmo fio testado aqui (Dispatcher → fila → dreno na
 // thread de UI); a verificação ponta a ponta desses dois fluxos fica no
-// harness manual Tui.Bench (Etapa 6), sem refatorar a produção para testar.
+// banco manual Tui.Bench (Etapa 6), sem refatorar a produção para testar.
 //
 // Sincronização determinística: TaskCompletionSource e filas — nenhum
 // Task.Delay para reproduzir corridas.

@@ -1,4 +1,4 @@
-// Parte da fonte única de literais compartilhados por Contracts, Core, Infrastructure e Harness.
+// Parte da fonte única de literais compartilhados por Contracts, Core, Infrastructure e CorviCode.
 namespace Contracts.Constants;
 
 public static partial class Constants
@@ -112,7 +112,7 @@ public static partial class Constants
         public const string LogOllamaExitedDuringStartup =
             "Ollama encerrou durante a inicialização (código {ExitCode})";
         public const string LogOllamaStartupTimeout = "Ollama não respondeu em {BaseUrl} dentro de {Timeout}s";
-        public const string LogOllamaStopFailure = "Não foi possível encerrar o Ollama iniciado pelo Pi";
+        public const string LogOllamaStopFailure = "Não foi possível encerrar o Ollama iniciado pelo CorviCode";
         public const string LogModelContextUnknown =
             "Não foi possível consultar a janela de contexto do modelo {Model}; usando a configuração local";
         public const string LogModelContextDetected =
@@ -127,9 +127,9 @@ public static partial class Constants
         public const string LogOllamaProbe = "Ollama ainda não respondeu em {BaseUrl} (tentativa {Attempt}, {Elapsed}ms de {Timeout}ms)";
         public const string LogOllamaProbeFailure = "Sondagem do Ollama em {BaseUrl} falhou: {Message}";
         public const string LogOllamaDetectedProcess = "Processo Ollama local detectado: pid={Pid} ({Executable})";
-        public const string LogOllamaTimeoutCleanup = "Ollama pid {Pid} não ficou pronto; encerrando o processo iniciado pelo Pi";
+        public const string LogOllamaTimeoutCleanup = "Ollama pid {Pid} não ficou pronto; encerrando o processo iniciado pelo CorviCode";
         public const string LogOllamaTimeoutCleanupFailure = "Não foi possível encerrar o Ollama pid {Pid} após o timeout";
-        public const string LogOllamaStopping = "Encerrando o Ollama iniciado pelo Pi (pid {Pid})";
+        public const string LogOllamaStopping = "Encerrando o Ollama iniciado pelo CorviCode (pid {Pid})";
         public const string LogSearchReadFailure = "Não foi possível ler {File}";
         public const string LogMigrationsRunning = "Executando migrações SQLite...";
         public const string LogMigrationsCompleted = "Migrações concluídas com sucesso.";

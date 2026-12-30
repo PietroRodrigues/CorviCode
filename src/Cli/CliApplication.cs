@@ -1,5 +1,5 @@
 ﻿// Composição e despacho da CLI: monta o host in-process (mesmas extensões de
-// DI do harness) e executa o modo pedido pelas opções.
+// DI do host) e executa o modo pedido pelas opções.
 // Origem: pontos de entrada das frentes de interface do CorviCode.
 // Finalidade: único lugar que conhece HostConfigurationLoader/DI; REPL e
 // modos one-shot (-l, -s, --migrate, -h) compartilham a mesma composição.
@@ -7,8 +7,8 @@ using Contracts.Protocol;
 using Core.Abstractions;
 using Core.Engine;
 using CorviCode.App;
-using Harness.Configuration;
-using Harness.DependencyInjection;
+using CorviCode.Configuration;
+using CorviCode.DependencyInjection;
 using Infrastructure.Llm;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

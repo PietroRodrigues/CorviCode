@@ -70,8 +70,9 @@ Copy-Item -Path (Join-Path $Root "installer\THIRD_PARTY_NOTICES.md") -Destinatio
 $launcher = @'
 @echo off
 setlocal
-set "PI_HOST_LOG=%~dp0artifacts\debug\pi-host.log"
-if not defined PI_WORKSPACE set "PI_WORKSPACE=%CD%"
+if not defined CORVICODE_HOST_LOG set "CORVICODE_HOST_LOG=%~dp0artifacts\debug\corvicode-host.log"
+if defined PI_WORKSPACE if not defined CORVICODE_WORKSPACE set "CORVICODE_WORKSPACE=%PI_WORKSPACE%"
+if not defined CORVICODE_WORKSPACE set "CORVICODE_WORKSPACE=%CD%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap-ollama.ps1"
 if errorlevel 1 exit /b 1
 "%~dp0backend\corvi.exe" %*

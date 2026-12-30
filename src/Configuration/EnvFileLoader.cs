@@ -1,7 +1,7 @@
 // Carrega o .env mais próximo sem sobrescrever variáveis já definidas no processo.
 using Contracts.Constants;
 
-namespace Harness.Configuration;
+namespace CorviCode.Configuration;
 
 public static class EnvFileLoader
 {

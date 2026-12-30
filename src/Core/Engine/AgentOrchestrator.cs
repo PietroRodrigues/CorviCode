@@ -108,7 +108,7 @@ public sealed class AgentOrchestrator(
                 if (persisted is not null && persisted.Messages.Count > currentSnapshot.Messages.Count)
                 {
                     // O modelo persistido na sessão prevalece sobre o modelo
-                    // inicial da configuração/PI_MODEL ao reabrir uma sessão.
+                    // inicial da configuração/CORVICODE_MODEL ao reabrir uma sessão.
                     Volatile.Write(ref _session, currentSnapshot with
                     {
                         Messages = [.. persisted.Messages],

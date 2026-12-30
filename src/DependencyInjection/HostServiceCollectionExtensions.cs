@@ -4,12 +4,12 @@ using Contracts.Constants;
 using Core.Abstractions;
 using Core.Engine;
 using Core.Policies;
-using Harness.Configuration;
+using CorviCode.Configuration;
 using Infrastructure.Llm;
 using Infrastructure.Persistence;
 using Infrastructure.Tools;
 
-namespace Harness.DependencyInjection;
+namespace CorviCode.DependencyInjection;
 
 public static class HostServiceCollectionExtensions
 {

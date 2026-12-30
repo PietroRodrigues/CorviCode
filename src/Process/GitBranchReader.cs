@@ -2,7 +2,7 @@
 using System.Diagnostics;
 using Contracts.Constants;
 
-namespace Harness.Process;
+namespace CorviCode.SystemProcess;
 
 public static class GitBranchReader
 {

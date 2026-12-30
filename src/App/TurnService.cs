@@ -20,7 +20,7 @@ public sealed class TurnService(
     OllamaModelCatalog catalog,
     ISessionRepository sessions)
 {
-    /// <summary>Modelo padrão da configuração (appsettings/PI_MODEL).</summary>
+    /// <summary>Modelo padrão da configuração (appsettings/CORVICODE_MODEL).</summary>
     public string DefaultModel => agents.DefaultModel;
 
     /// <summary>Modelo ativo da sessão; cai no padrão quando ainda não há orchestrator.</summary>
