@@ -2,6 +2,7 @@
 // Despacha os argumentos para os módulos: Tui (padrão, decisão D1 do
 // docs/BacklogTUI.md), Cli/REPL (--mini) e modos one-shot
 // (-m list, -s, --migrate, -h).
+// Fluxo de entrega: CI em main e Release publicada por tag v* (release.yml).
 using CorviCode.Cli;
 using CorviCode.Tui.App;
 using Contracts.Constants;
