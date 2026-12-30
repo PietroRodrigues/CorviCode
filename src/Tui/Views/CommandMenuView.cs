@@ -24,9 +24,11 @@ public sealed class CommandMenuView : View
     /// <summary>
     /// Renderiza cabeçalho, busca, janela deslizante de itens e rodapé.
     /// <paramref name="maxRows"/> é o orçamento de linhas de item calculado
-    /// pelo layout (altura dinâmica do menu integrado — FIX_TUI_MENU §4);
-    /// 0 usa o teto padrão. A janela deslizante mantém o item selecionado
-    /// visível em qualquer orçamento.
+    /// pelo layout (altura dinâmica do menu integrado — FIX_TUI_MENU §4) e é
+    /// respeitado EXATAMENTE (FIX_TUI_MENU_CONT P2): <c>null</c> usa o teto
+    /// padrão, <c>0</c> não renderiza linhas de itens (nunca "ausência de
+    /// limite") e um valor positivo limita as linhas. A janela deslizante
+    /// mantém o item selecionado visível em qualquer orçamento.
     /// </summary>
     public void Render(
         string title,
@@ -35,12 +37,12 @@ public sealed class CommandMenuView : View
         int selectedIndex,
         string footer,
         string search = "",
-        int maxRows = 0)
+        int? maxRows = null)
     {
         RemoveAll();
 
-        var budget = maxRows > 0
-            ? Math.Min(maxRows, Cst.TuiLimits.MenuMaxItemRows)
+        var budget = maxRows is { } requested
+            ? Math.Min(requested, Cst.TuiLimits.MenuMaxItemRows)
             : Cst.TuiLimits.MenuMaxItemRows;
         var start = Math.Clamp(selectedIndex - 2, 0, Math.Max(0, items.Count - budget));
         var visible = items.Skip(start).Take(budget).ToList();
@@ -51,9 +53,14 @@ public sealed class CommandMenuView : View
         var row = headerLines;
         if (items.Count == 0)
         {
-            // Sem resultados reais: mensagem apropriada (filtro vazio).
-            AddRow(Cst.TuiText.MenuNoMatches, string.Empty, selected: false, row);
-            row++;
+            // Sem resultados reais: mensagem apropriada — cedida quando o
+            // orçamento é zero, para que o rodapé nunca ultrapasse a altura
+            // do menu (FIX_TUI_MENU_CONT P2).
+            if (budget > 0)
+            {
+                AddRow(Cst.TuiText.MenuNoMatches, string.Empty, selected: false, row);
+                row++;
+            }
         }
         else if (visible.Count == 0)
         {

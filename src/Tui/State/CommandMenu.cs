@@ -281,8 +281,9 @@ public sealed record MenuModelsState(
         null);
 
     /// <summary>
-    /// Sai do modo lista (Esc/fechamento). O RequestId é preservado: a
-    /// resposta atrasada da geração encerrada continua sendo descartada.
+    /// Sai do modo lista (Esc) e é o transportador da geração nos resetes do
+    /// menu (fechar/reabrir — FIX_TUI_MENU_CONT P1). O RequestId é preservado:
+    /// a resposta atrasada da geração encerrada continua sendo descartada.
     /// </summary>
     public MenuModelsState LeaveList() => this with
     {
@@ -323,12 +324,16 @@ public static class CommandMenu
     public static CommandMenuState Reduce(CommandMenuState state, CommandMenuAction action) =>
         action switch
         {
-            MenuOpenAction => CommandMenuState.Closed with { Open = true },
+            // FIX_TUI_MENU_CONT P1: os resetes carregam a geração de
+            // requisições — RequestId nunca é reutilizado durante a vida da
+            // aplicação (respostas antigas seguem descartáveis mesmo depois
+            // de fechar/reabrir o menu).
+            MenuOpenAction => CloseKeepingGeneration(state) with { Open = true },
             MenuQueryAction query => Query(state, query),
             MenuMoveAction move => Move(state, move.Delta),
             MenuEnterAction => Enter(state),
             MenuEscapeAction => Escape(state),
-            MenuCloseAction => CommandMenuState.Closed,
+            MenuCloseAction => CloseKeepingGeneration(state),
 
             // FIX_TUI_MENU §6 — seleção de modelos dentro do menu.
             MenuModelsRequestAction => state with
@@ -559,12 +564,13 @@ public static class CommandMenu
         }
 
         // FIX_TUI_MENU §6: Esc dentro da lista de modelos sai do modo e
-        // volta um nível da árvore (ou fecha, na raiz).
+        // volta um nível da árvore (ou fecha, na raiz). O fechamento na raiz
+        // preserva a geração de requisições (FIX_TUI_MENU_CONT P1).
         if (state.Models.InModelList)
         {
             var models = state.Models.LeaveList();
             return state.Path.Count == 0
-                ? CommandMenuState.Closed
+                ? CloseKeepingGeneration(state)
                 : state with
                 {
                     Models = models,
@@ -575,7 +581,7 @@ public static class CommandMenu
         }
 
         return state.Path.Count == 0
-            ? CommandMenuState.Closed
+            ? CloseKeepingGeneration(state)
             : state with
             {
                 Path = [.. state.Path.Take(state.Path.Count - 1)],
@@ -583,6 +589,19 @@ public static class CommandMenu
                 Index = 0
             };
     }
+
+    /// <summary>
+    /// Estado fechado canônico preservando a geração de requisições
+    /// (FIX_TUI_MENU_CONT P1): sem requisição prévia (RequestId 0) mantém a
+    /// identidade canônica <see cref="CommandMenuState.Closed"/>; com geração
+    /// em voo, o RequestId é carregado para que fechar/reabrir o menu nunca o
+    /// reutilize — uma resposta atrasada da geração encerrada continua
+    /// descartável.
+    /// </summary>
+    private static CommandMenuState CloseKeepingGeneration(CommandMenuState state) =>
+        state.Models.RequestId == 0
+            ? CommandMenuState.Closed
+            : CommandMenuState.Closed with { Models = state.Models.LeaveList() };
 
     /// <summary>
     /// Confirma o modelo destacado: registra a troca pendente

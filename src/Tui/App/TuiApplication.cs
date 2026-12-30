@@ -65,7 +65,10 @@ public sealed class TuiApplication(
     // Notificação temporária não modal no canto superior direito
     // (FIX_TUI_MENU §8): administrada pelo App (timer único reiniciável,
     // referência ShowNotice); complementar às notificações da StatusBar.
+    // FIX_TUI_MENU_CONT P2: geração exclusiva por notificação — o callback
+    // de expiração só oculta o toast se sua geração ainda for a corrente.
     private readonly ToastView _toast = new();
+    private readonly NotificationGate _toastGate = new();
 
     private readonly EnvironmentLabelProvider _environment = new();
 
@@ -790,7 +793,9 @@ public sealed class TuiApplication(
                 return;
             }
 
-            StartDetached(() => SwitchModelAsync(_lastModels[index - 1].Name));
+            // FIX_TUI_MENU_CONT P2: sessão de origem capturada na UI antes
+            // do segundo plano (mesmo padrão do menu integrado).
+            ScheduleModelSwitch(_lastModels[index - 1].Name);
             return;
         }
 
@@ -802,7 +807,9 @@ public sealed class TuiApplication(
             return;
         }
 
-        StartDetached(() => SwitchModelAsync(target.Name));
+        // FIX_TUI_MENU_CONT P2: sessão de origem capturada na UI antes do
+        // segundo plano (mesmo padrão do menu integrado).
+        ScheduleModelSwitch(target.Name);
     }
 
     private async Task RunTurnAsync(
@@ -1140,7 +1147,10 @@ public sealed class TuiApplication(
 
     private void CloseMenu()
     {
-        _menu = CommandMenuState.Closed;
+        // FIX_TUI_MENU_CONT P1: o fechamento passa pelo reducer — a geração
+        // de requisições é preservada (RequestId nunca é reutilizado ao
+        // fechar/reabrir o menu) e o estado fechado tem fonte única.
+        _menu = CommandMenu.Reduce(_menu, new MenuCloseAction());
         AnchorPanel(visible: false, itemRows: 0);
         _input.Clear();
         _input.FocusField();
@@ -1192,12 +1202,13 @@ public sealed class TuiApplication(
 
         // Modelo confirmado dentro da lista: troca consumida uma única vez,
         // menu fechado (fluxo de seleção) e a operação existente de troca
-        // reutilizada (SwitchModelAsync: sessão + confirmação + erro).
+        // reutilizada — a sessão de origem é capturada na UI antes do
+        // segundo plano (FIX_TUI_MENU_CONT P2).
         if (_menu.Models.PendingSwitch is { } model)
         {
             _menu = CommandMenu.Reduce(_menu, new MenuModelSwitchConsumedAction());
             CloseMenu();
-            StartDetached(() => SwitchModelAsync(model));
+            ScheduleModelSwitch(model);
             return;
         }
 
@@ -1245,16 +1256,25 @@ public sealed class TuiApplication(
 
         if (key == Key.Enter || key == Key.CursorRight)
         {
-            // FIX_TUI_MENU §5: com o menu aberto o texto no campo é a
-            // pesquisa — Enter/→ confirmam o item destacado (descem de nível
-            // ou registram a pendência) e nunca executam o texto como
-            // comando/prompt. Comandos diretos (/sair, /clear, /help,
-            // /model ...) seguem o fluxo de envio com o menu fechado
-            // (OnSubmitted → TryRunSlashCommand); a filtragem da árvore
-            // também alcança os caminhos de comando (ex.: "session/new").
-            // Antes, TryRunSlashCommand interceptava o Enter (o valor é
-            // sempre "/..."), tornava MenuEnter inalcançável e o item
-            // destacado nunca confirmava.
+            // FIX_TUI_MENU_CONT P1: comando direto reconhecido no contexto
+            // atual é EXECUTADO (painel fechado antes — "fechar corretamente
+            // quando necessário"; /model reabre no modo lista integrada);
+            // qualquer outro texto é pesquisa normal e Enter confirma o item
+            // destacado. A classificação explícita (DirectCommandDecision)
+            // evita os dois extremos já ocorridos: TryRunSlashCommand para
+            // todo texto "/" (MenuEnter inalcançável, pesquisa virava
+            // "comando desconhecido") e Enter que nunca executa comandos
+            // (/sair, /model...). Um ou outro — o mesmo Enter nunca executa
+            // um comando e confirma um item simultaneamente.
+            var submitted = _input.Value;
+            if (DirectCommandDecision.Evaluate(submitted, _menu) ==
+                DirectCommandResult.RunDirectCommand)
+            {
+                CloseMenu();
+                TryRunSlashCommand(submitted);
+                return true;
+            }
+
             MenuEnter();
             return true;
         }
@@ -1497,12 +1517,25 @@ public sealed class TuiApplication(
     {
         InvokeFromBackground(() =>
         {
+            // FIX_TUI_MENU_CONT P2: geração exclusiva por notificação. O
+            // callback antigo (timer de notificação substituída) pode ainda
+            // estar pendente — sem a geração, ele ocultaria o toast novo
+            // antes da hora.
+            var generation = _toastGate.Open();
             TerminalGuiLayout.ShowToast(_root, _toast, title, message);
 
             _toastTimer?.Dispose();
             _toastTimer = new Timer(
                 _ => InvokeFromBackground(() =>
                 {
+                    // Callback capturou a própria geração: se uma notificação
+                    // mais nova a substituiu, não oculta nada (e nem toca no
+                    // timer corrente — que pertence à nova notificação).
+                    if (!_toastGate.IsCurrent(generation))
+                    {
+                        return;
+                    }
+
                     TerminalGuiLayout.HideToast(_toast);
                     _toastTimer?.Dispose();
                     _toastTimer = null;
@@ -1565,6 +1598,17 @@ public sealed class TuiApplication(
         {
             items.Add(new CommandMenuItem(
                 node.Segment, node.Command, node.Label, MenuRightFor(node)));
+        }
+
+        // FIX_TUI_MENU_CONT P2 (defeito conexo descoberto na auditoria): um
+        // filtro sem resultados chegava à view com itemCount=0 → orçamento 0
+        // → altura do menu = cromo, mas a view desenhava mensagem + rodapé
+        // além dessa altura (rodapé cortado). O item-mensagem é sintetizado
+        // aqui — mesmo padrão de BuildModelItems — para que o layout reserve
+        // a linha e o rodapé permaneça íntegro.
+        if (items.Count == 0)
+        {
+            items.Add(ModelMessage(Cst.TuiText.MenuNoMatches));
         }
 
         return items;
@@ -1902,7 +1946,14 @@ public sealed class TuiApplication(
 
     // ---------------------------------------------------------------- modelos
 
-    private async Task SwitchModelAsync(string model)
+    /// <summary>
+    /// Agenda a troca de modelo para a sessão DE ORIGEM (FIX_TUI_MENU_CONT
+    /// P2): sessionId e store são capturados na thread da UI, ANTES do
+    /// StartDetached — uma mudança posterior de aba nunca redireciona a
+    /// operação. Pontos de chamada: seleção pelo menu integrado e os
+    /// comandos diretos /model &lt;nome|número&gt;.
+    /// </summary>
+    private void ScheduleModelSwitch(string model)
     {
         if (_tabs.ActiveId is not { } sessionId)
         {
@@ -1910,6 +1961,21 @@ public sealed class TuiApplication(
         }
 
         var store = ActiveStore;
+        StartDetached(() => SwitchModelAsync(sessionId, model, store));
+    }
+
+    /// <summary>
+    /// Troca o modelo da sessão de origem: identificadores recebidos
+    /// explicitamente (capturados na thread da UI por
+    /// <see cref="ScheduleModelSwitch"/>). Este método roda fora da UI e
+    /// NÃO consulta _tabs.ActiveId — erros e confirmação pertencem à store
+    /// de origem, mesmo que a aba ativa tenha mudado durante a execução.
+    /// </summary>
+    private async Task SwitchModelAsync(
+        string sessionId,
+        string model,
+        SessionStore store)
+    {
         var correlationId = Guid.NewGuid().ToString("D");
         _correlations[correlationId] = store;
         try

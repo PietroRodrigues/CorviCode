@@ -126,6 +126,78 @@ public class MenuLayoutPanelTests : IDisposable
         Assert.Equal(height - Cst.TuiLimits.StatusBarHeight, small.Status.Frame.Y);
     }
 
+    // --------------------------------------- FIX_TUI_MENU_CONT P2: orçamento
+
+    [Fact]
+    public void Render_OrcamentoDeLinhasRespeitadoExatamente()
+    {
+        // O orçamento do layout é respeitado EXATAMENTE pela view
+        // (FIX_TUI_MENU_CONT P2 / AC-06): null = teto padrão, 0 = nenhuma
+        // linha de item (nunca "ausência de limite"), positivo = limite.
+        // Contagem observável: cabeçalho (2 labels) + 2 labels por linha de
+        // item + rodapé (1 label).
+        Theme.EnsureRegistered();
+        var view = new CommandMenuView();
+        var items = Enumerable.Range(1, 15)
+            .Select(i => new CommandMenuItem($"id{i}", $"cmd{i}", $"Item {i}", string.Empty))
+            .ToList();
+
+        view.Render("T", "/t", items, 0, "footer", string.Empty, null);
+        Assert.Equal(23, view.SubViews.Count); // teto padrão: 10 itens
+
+        view.Render("T", "/t", items, 0, "footer", string.Empty, 10);
+        Assert.Equal(23, view.SubViews.Count);
+
+        view.Render("T", "/t", items, 0, "footer", string.Empty, 5);
+        Assert.Equal(13, view.SubViews.Count);
+
+        view.Render("T", "/t", items, 0, "footer", string.Empty, 1);
+        Assert.Equal(5, view.SubViews.Count);
+
+        view.Render("T", "/t", items, 0, "footer", string.Empty, 0);
+        Assert.Equal(3, view.SubViews.Count); // AC-06: nenhuma linha de item
+
+        // Sem resultados reais: mensagem quando há orçamento; cedida no zero
+        // (o rodapé nunca ultrapassa a altura do menu).
+        view.Render("T", "/t", [], 0, "footer", string.Empty, null);
+        Assert.Equal(5, view.SubViews.Count);
+
+        view.Render("T", "/t", [], 0, "footer", string.Empty, 0);
+        Assert.Equal(3, view.SubViews.Count);
+    }
+
+    [Theory]
+    [InlineData(40, 12)]
+    public void ResolucaoCritica_EspaçoZeroParaItens_CromoInputStatusIntactos(int width, int height)
+    {
+        // Menor resolução testada (abaixo das cobertas por §10): o espaço
+        // disponível para itens é ZERO — o menu cede todas as linhas, mas
+        // cromo, input e status permanecem intactos e sem sobreposição.
+        using var small = CreateSmall(width, height);
+
+        var rows = TerminalGuiLayout.MenuRowsForHeight(
+            small.Root, small.Input, small.Approval, itemCount: 10);
+        Assert.Equal(0, rows);
+
+        TerminalGuiLayout.AnchorMenu(
+            small.Root, small.Approval, small.Menu, visible: true, itemRows: rows);
+        small.Layout();
+
+        // Altura do menu = cromo apenas (sem linhas de item).
+        Assert.Equal(ChromeRows, small.Menu.Frame.Height);
+
+        // Input sempre visível e status sempre no rodapé.
+        Assert.InRange(
+            small.Input.Frame.Height,
+            Cst.TuiLimits.InputPanelMinHeight,
+            Cst.TuiLimits.InputPanelMaxHeight);
+        Assert.Equal(height - Cst.TuiLimits.StatusBarHeight, small.Status.Frame.Y);
+
+        // Sem sobreposição: o menu encosta no topo do input, abaixo da tab.
+        Assert.Equal(small.Input.Frame.Y, small.Menu.Frame.Y + small.Menu.Frame.Height);
+        Assert.True(small.Menu.Frame.Y >= 1);
+    }
+
     [Fact]
     public void AprovacaoVisivelComMenuAberto_SemColisoesVerticais()
     {

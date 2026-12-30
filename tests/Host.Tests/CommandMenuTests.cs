@@ -485,6 +485,113 @@ public class CommandMenuTests
         Assert.Same(state, stale);
     }
 
+    // ------------------------------- FIX_TUI_MENU_CONT P1: geração monotônica
+
+    [Fact]
+    public void Models_FecharEReabrir_GeracaoNaoEReutilizada_RegressaoDos9Passos()
+    {
+        // Sequência obrigatória do FIX_TUI_MENU_CONT §3 (P1 requisições):
+        // 1-2. Abrir a primeira listagem e capturar sua identificação.
+        var state = Descend(["modelos", "model"]);
+        state = CommandMenu.Reduce(state, new MenuEnterAction());
+        var primeira = state.Models.RequestId;
+        Assert.Equal(1, primeira);
+        state = CommandMenu.Reduce(state, new MenuModelsRequestConsumedAction());
+
+        // 3. Fechar o menu.
+        var fechado = CommandMenu.Reduce(state, new MenuCloseAction());
+        Assert.False(fechado.Open);
+
+        // 4-5. Reabrir a listagem: nova identificação, DIFERENTE da anterior.
+        var reaberto = CommandMenu.Reduce(fechado, new MenuModelsRequestAction());
+        Assert.True(reaberto.Open);
+        Assert.NotEqual(primeira, reaberto.Models.RequestId);
+        Assert.Equal(2, reaberto.Models.RequestId);
+
+        // 6-7. Entregar a resposta ANTIGA (geração 1): o estado permanece
+        // inalterado (mesma referência — nada foi aplicado).
+        var antiga = CommandMenu.Reduce(
+            reaberto, new MenuModelsLoadedAction([Model("velho")], primeira));
+        Assert.Same(reaberto, antiga);
+
+        // 8-9. Entregar a resposta NOVA (geração 2): somente ela é aplicada.
+        var nova = CommandMenu.Reduce(
+            reaberto, new MenuModelsLoadedAction([Model("novo", true)], 2));
+        Assert.Equal(MenuModelsPhase.Loaded, nova.Models.Phase);
+        var item = Assert.Single(nova.Models.Items);
+        Assert.Equal("novo", item.Name);
+    }
+
+    [Fact]
+    public void Models_FalhaAntigaAposNovaRequisicao_Descartada()
+    {
+        var state = Descend(["modelos", "model"]);
+        state = CommandMenu.Reduce(state, new MenuEnterAction());   // geração 1
+        state = CommandMenu.Reduce(state, new MenuModelsRequestConsumedAction());
+        var fechado = CommandMenu.Reduce(state, new MenuCloseAction());
+        state = CommandMenu.Reduce(fechado, new MenuModelsRequestAction()); // geração 2
+
+        // Resposta de FALHA atrasada da geração encerrada: descartada.
+        var falhaAntiga = CommandMenu.Reduce(
+            state, new MenuModelsFailedAction("velha", 1));
+        Assert.Same(state, falhaAntiga);
+
+        // A falha da geração corrente é aplicada normalmente.
+        var falhaNova = CommandMenu.Reduce(
+            state, new MenuModelsFailedAction("corrente", 2));
+        Assert.Equal(MenuModelsPhase.Failed, falhaNova.Models.Phase);
+        Assert.Equal("corrente", falhaNova.Models.Error);
+    }
+
+    [Fact]
+    public void Models_FechamentoDuranteCarregamentoViaCloseMenu_NovaGeracaoNaReabertura()
+    {
+        var state = Descend(["modelos", "model"]);
+        state = CommandMenu.Reduce(state, new MenuEnterAction());   // geração 1
+        state = CommandMenu.Reduce(state, new MenuModelsRequestConsumedAction());
+
+        // Fecha o menu DURANTE o carregamento via MenuCloseAction (cenário
+        // do doc; a variante Esc já é coberta por
+        // Models_FechamentoDuranteCarregamento_RespostaAtrasadaDescartada).
+        var fechado = CommandMenu.Reduce(state, new MenuCloseAction());
+        Assert.False(fechado.Open);
+        Assert.False(fechado.Models.InModelList);
+
+        // A resposta da geração em voo não reabre nem sobrescreve nada.
+        var atrasada = CommandMenu.Reduce(
+            fechado, new MenuModelsLoadedAction([Model("velho")], 1));
+        Assert.Same(fechado, atrasada);
+
+        // Reabertura rápida: geração NOVA (a de 1 segue morta para sempre).
+        var reaberto = CommandMenu.Reduce(fechado, new MenuModelsRequestAction());
+        Assert.Equal(2, reaberto.Models.RequestId);
+        var mesmaAtrasada = CommandMenu.Reduce(
+            reaberto, new MenuModelsLoadedAction([Model("velho")], 1));
+        Assert.Same(reaberto, mesmaAtrasada);
+    }
+
+    [Fact]
+    public void Models_FechimentoNaRaizViaEscape_PreservaGeracao()
+    {
+        // /model direto: abre o menu já no modo lista na RAIZ (Path vazio) —
+        // Esc na raiz fecha; a geração precisa sobreviver ao fechamento.
+        var state = CommandMenu.Reduce(
+            CommandMenuState.Closed, new MenuModelsRequestAction());
+        var primeira = state.Models.RequestId;
+        Assert.Equal(1, primeira);
+
+        var fechado = CommandMenu.Reduce(state, new MenuEscapeAction());
+        Assert.False(fechado.Open);
+
+        // Reabertura: identificador novo; a resposta da geração 1 é morta.
+        var reaberto = CommandMenu.Reduce(fechado, new MenuModelsRequestAction());
+        Assert.Equal(2, reaberto.Models.RequestId);
+
+        var atrasada = CommandMenu.Reduce(
+            reaberto, new MenuModelsLoadedAction([Model("velho")], 1));
+        Assert.Same(reaberto, atrasada);
+    }
+
     [Fact]
     public void Models_ListaVazia_EnterNoOp()
     {
@@ -531,7 +638,16 @@ public class CommandMenuTests
         var closed = CommandMenu.Reduce(state, new MenuEscapeAction());
 
         Assert.False(closed.Open);
-        Assert.Equal(MenuModelsState.None, closed.Models);
+
+        // FIX_TUI_MENU_CONT P1: o estado da lista é zerado, mas a GERAÇÃO é
+        // preservada — reabrir nunca reutiliza o identificador (antes deste
+        // contrato, fechar/devolver None reiniciava o RequestId em 0 e uma
+        // resposta atrasada da geração encerrada era aceita como válida).
+        Assert.Equal(MenuModelsPhase.None, closed.Models.Phase);
+        Assert.Empty(closed.Models.Items);
+        Assert.False(closed.Models.ListingRequested);
+        Assert.Null(closed.Models.PendingSwitch);
+        Assert.Equal(state.Models.RequestId, closed.Models.RequestId);
     }
 
     [Fact]
@@ -543,7 +659,11 @@ public class CommandMenuTests
 
         Assert.True(reopened.Open);
         Assert.Empty(reopened.Path);
-        Assert.Equal(MenuModelsState.None, reopened.Models);
+
+        // FIX_TUI_MENU_CONT P1: a lista reinicia, a geração é preservada.
+        Assert.Equal(MenuModelsPhase.None, reopened.Models.Phase);
+        Assert.Empty(reopened.Models.Items);
+        Assert.Equal(state.Models.RequestId, reopened.Models.RequestId);
     }
 
     [Fact]

@@ -5,6 +5,7 @@
 // (doc §10 "ToastView dentro dos limites da tela").
 using CorviCode.Tui;
 using CorviCode.Tui.App;
+using CorviCode.Tui.Services;
 using CorviCode.Tui.Views;
 using Terminal.Gui.App;
 using Terminal.Gui.ViewBase;
@@ -95,6 +96,73 @@ public class ToastViewTests : IDisposable
         // Mensagem adaptada à largura disponível (quebrada em linhas).
         Assert.True(_toast.Frame.Height >= 4);
         Assert.True(_toast.Frame.Width <= _width);
+    }
+
+    // --------------------------------------- FIX_TUI_MENU_CONT P2: corrida
+
+    [Fact]
+    public void Gate_CadaOpenAbreGeracaoNovaEAntigaDeixaDeSerCorrente()
+    {
+        var gate = new NotificationGate();
+
+        var primeira = gate.Open();
+        var segunda = gate.Open();
+
+        Assert.NotEqual(primeira, segunda);
+        Assert.False(gate.IsCurrent(primeira));
+        Assert.True(gate.IsCurrent(segunda));
+    }
+
+    [Fact]
+    public void Gate_MultiplasNotificacoesConsecutivas_ApenasUltimaECorrente()
+    {
+        var gate = new NotificationGate();
+        var geracoes = Enumerable.Range(0, 5).Select(_ => gate.Open()).ToList();
+
+        for (var indice = 0; indice < geracoes.Count; indice++)
+        {
+            Assert.Equal(
+                indice == geracoes.Count - 1,
+                gate.IsCurrent(geracoes[indice]));
+        }
+    }
+
+    [Fact]
+    public void Toast_CallbackAntigoNaoOcultaNotificacaoNova()
+    {
+        var gate = new NotificationGate();
+
+        // Exibir toast A (geração 1).
+        var geracaoA = gate.Open();
+        TerminalGuiLayout.ShowToast(_root, _toast, "A", "Notificação A.");
+        _app.LayoutAndDraw(true);
+        Assert.True(_toast.Visible);
+
+        // Exibir toast B antes da expiração de A: B substitui A (geração 2).
+        var geracaoB = gate.Open();
+        TerminalGuiLayout.ShowToast(_root, _toast, "B", "Notificação B.");
+        _app.LayoutAndDraw(true);
+        Assert.True(_toast.Visible);
+
+        // Simular a execução do callback ANTIGO (timer de A dispara atrasado):
+        // ele capturou a geração A e só oculta se ainda for a corrente —
+        // exatamente o corpo do callback de expiração no TuiApplication.
+        if (gate.IsCurrent(geracaoA))
+        {
+            TerminalGuiLayout.HideToast(_toast);
+        }
+
+        _app.LayoutAndDraw(true);
+        Assert.True(_toast.Visible); // B continua visível.
+
+        // Simular a expiração de B: geração corrente → oculta B.
+        if (gate.IsCurrent(geracaoB))
+        {
+            TerminalGuiLayout.HideToast(_toast);
+        }
+
+        _app.LayoutAndDraw(true);
+        Assert.False(_toast.Visible); // somente B é ocultado.
     }
 
     [Theory]

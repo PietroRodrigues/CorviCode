@@ -214,6 +214,66 @@ public class StructureTests
         return result.ToString();
     }
 
+    // FIX_TUI_MENU_CONT P2: a troca de modelo roda fora da thread de UI e a
+    // sessão de origem (sessionId + store) é capturada na UI por
+    // ScheduleModelSwitch ANTES do StartDetached. Consultar _tabs.ActiveId
+    // dentro da operação redirecionaria a troca para a aba ativa no momento
+    // da execução (condição de corrida com troca rápida de aba) — este
+    // guardrail estrutural impede a reintrodução da corrida. O cenário
+    // comportamental completo (selecionar em A → trocar para B → concluir →
+    // A foi usada) depende do TuiApplication com driver real e é validação
+    // funcional (doc §5 Etapa D), não unit-testável na arquitetura atual.
+    [Fact]
+    public void SwitchModelAsync_RodaForaDaUiSemConsultarAbaAtiva()
+    {
+        var root = FindRoot();
+        var source = File.ReadAllText(Path.Combine(
+            root, "src", "Tui", "App", "TuiApplication.cs"));
+
+        var body = ExtractMethodBody(
+            source, "private async Task SwitchModelAsync(");
+
+        // Nem a aba ativa nem o store "corrente": tudo vem por parâmetro.
+        Assert.DoesNotContain("_tabs", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("ActiveStore", body, StringComparison.Ordinal);
+
+        // A sessão de origem é a recebida explicitamente.
+        Assert.Contains(
+            "turns.SwitchModelAsync(sessionId,", body, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Extrai o corpo (chaves balanceadas) do método cuja assinatura é
+    /// informada — guardrail estrutural pontual, sem parser completo.
+    /// </summary>
+    private static string ExtractMethodBody(string source, string signature)
+    {
+        var start = source.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"assinatura não encontrada: {signature}");
+
+        var open = source.IndexOf('{', start);
+        Assert.True(open >= 0, $"corpo não encontrado: {signature}");
+
+        var depth = 0;
+        for (var i = open; i < source.Length; i++)
+        {
+            if (source[i] == '{')
+            {
+                depth++;
+            }
+            else if (source[i] == '}')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    return source[(open + 1)..i];
+                }
+            }
+        }
+
+        throw new InvalidOperationException($"chaves desbalanceadas em: {signature}");
+    }
+
     [Fact]
     public void Core_NaoReferenciaCamadasExternas()
     {
