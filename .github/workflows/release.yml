@@ -22,7 +22,12 @@ on:
         required: false
         type: string
       create_tag:
-        description: 'Criar/envia tag v<versão> e publicar o GitHub Release'
+        description: 'Criar e enviar tag v<versão> caso ainda não exista (nunca sobrescreve tag existente)'
+        required: false
+        default: true
+        type: boolean
+      publish_release:
+        description: 'Criar/atualizar GitHub Release e anexar instalador (substitui asset da mesma versão em re-runs)'
         required: false
         default: true
         type: boolean
@@ -51,13 +56,14 @@ jobs:
           INPUT_BUMP: ${{ inputs.bump }}
           INPUT_MERGE_BRANCH: ${{ inputs.merge_branch }}
           INPUT_CREATE_TAG: ${{ inputs.create_tag }}
+          INPUT_PUBLISH_RELEASE: ${{ inputs.publish_release }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
           semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
           stable_re='^[0-9]+\.[0-9]+\.[0-9]+$'
-          remote_tags="$(git ls-remote --tags origin 'refs/tags/v*' | awk '{print $2}' | sed 's@^refs/tags/v@@')"
+          remote_tags="$(git ls-remote --tags origin 'refs/tags/v*' | awk '{print $2}' | sed -e 's@^refs/tags/v@@' -e 's/\^{}$//' | sort -u)"
 
           if [[ "$EVENT_NAME" == 'push' ]]; then
             if [[ "$REF" != refs/tags/v* ]]; then
@@ -67,9 +73,11 @@ jobs:
             version="${REF_NAME#v}"
             create_tag='true'
             tag_exists='true'
+            publish_release='true'
+            target_sha="$COMMIT_SHA"
           elif [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
             create_tag="$INPUT_CREATE_TAG"
-            tag_exists='false'
+            publish_release="$INPUT_PUBLISH_RELEASE"
             version="$(printf '%s' "$INPUT_VERSION" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
             version="${version#v}"
 
@@ -96,6 +104,22 @@ jobs:
               esac
             fi
 
+            if [[ ! "$version" =~ $semver_re ]]; then
+              echo "::error::Versão inválida para release: $version" >&2
+              exit 1
+            fi
+
+            tag="v$version"
+            tag_lines="$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}")"
+            if [[ -n "$tag_lines" ]]; then
+              tag_exists='true'
+              annotated_sha="$(printf '%s\n' "$tag_lines" | awk -v ref="refs/tags/$tag^{}" '$2 == ref {print $1}' | head -n 1)"
+              direct_sha="$(printf '%s\n' "$tag_lines" | awk -v ref="refs/tags/$tag" '$2 == ref {print $1}' | head -n 1)"
+              target_sha="${annotated_sha:-$direct_sha}"
+            else
+              tag_exists='false'
+              target_sha="$COMMIT_SHA"
+            fi
           else
             echo "::error::Evento não suportado para release: $EVENT_NAME" >&2
             exit 1
@@ -106,26 +130,43 @@ jobs:
             exit 1
           fi
 
-          if [[ "$EVENT_NAME" == 'workflow_dispatch' ]] && grep -Fxq -- "$version" <<< "$remote_tags"; then
-            echo "::error::A tag v$version já existe no origin; nunca sobrescrever tags existentes." >&2
+          tag="v$version"
+          if [[ -z "$target_sha" ]]; then
+            echo "::error::Não foi possível resolver o commit alvo para a tag $tag." >&2
             exit 1
           fi
 
-          tag="v$version"
           if [[ "$version" == *-* ]]; then prerelease='true'; else prerelease='false'; fi
 
           needs_merge='false'
-          if [[ "$EVENT_NAME" == 'workflow_dispatch' && -n "$(printf '%s' "$INPUT_MERGE_BRANCH" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')" ]]; then
-            needs_merge='true'
+          if [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
+            trimmed_merge="$(printf '%s' "$INPUT_MERGE_BRANCH" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            if [[ -n "$trimmed_merge" ]]; then
+              needs_merge='true'
+            fi
+
+            if [[ "$needs_merge" == 'true' && "$tag_exists" == 'true' ]]; then
+              echo "::error::A tag $tag já existe ($target_sha); não é possível fazer merge_branch antes de publicar uma tag existente. Use uma versão nova ou limpe merge_branch." >&2
+              exit 1
+            fi
+            if [[ "$needs_merge" == 'true' && "$create_tag" != 'true' ]]; then
+              echo "::error::merge_branch exige create_tag=true para taguear o commit mergeado." >&2
+              exit 1
+            fi
+            if [[ "$publish_release" == 'true' && "$create_tag" != 'true' && "$tag_exists" != 'true' ]]; then
+              echo "::error::A tag $tag ainda não existe no origin e create_tag=false. Envie a tag primeiro ou use create_tag=true." >&2
+              exit 1
+            fi
           fi
 
           {
             echo "version=$version"
             echo "tag=$tag"
             echo "prerelease=$prerelease"
-            echo "checkout_ref=$COMMIT_SHA"
+            echo "checkout_ref=$target_sha"
             echo "create_tag=$create_tag"
             echo "tag_exists=$tag_exists"
+            echo "publish_release=$publish_release"
             echo "needs_merge=$needs_merge"
           } >> "$GITHUB_OUTPUT"
 
@@ -362,6 +403,7 @@ jobs:
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           CREATE_TAG: ${{ needs.prepare.outputs.create_tag }}
           TAG_EXISTS: ${{ needs.prepare.outputs.tag_exists }}
+          PUBLISH_RELEASE: ${{ needs.prepare.outputs.publish_release }}
           COMMIT_SHA: ${{ needs.merge-to-main.outputs.commit_sha || needs.prepare.outputs.checkout_ref }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -371,29 +413,52 @@ jobs:
           $installer = "artifacts/release/installer/CorviCode-setup-$version-win-x64.exe"
           $prerelease = $env:PRERELEASE -eq 'true'
 
-          if ($env:CREATE_TAG -eq 'true' -and $env:TAG_EXISTS -ne 'true') {
-            $remote = @(git ls-remote --tags origin "refs/tags/$tag")
-            if ($remote.Count -gt 0) {
-              throw "A tag $tag já existe no origin; abortando para não sobrescrever tags existentes."
+          function Get-RemoteTagCommit([string]$tagName) {
+            $lines = @(git ls-remote --tags origin "refs/tags/$tagName" "refs/tags/$tagName^{}")
+            foreach ($line in $lines) {
+              $parts = $line -split '\s+'
+              if ($parts[1] -eq "refs/tags/$tagName^{}") { return $parts[0] }
             }
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git tag -a $tag -m "Release $tag" $env:COMMIT_SHA
-            if ($LASTEXITCODE -ne 0) { throw "Falha ao criar tag $tag ($LASTEXITCODE)" }
-            git push origin $tag
-            if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar tag $tag ($LASTEXITCODE)" }
-            Write-Host "Tag $tag criada no commit $env:COMMIT_SHA."
+            foreach ($line in $lines) {
+              $parts = $line -split '\s+'
+              if ($parts[1] -eq "refs/tags/$tagName") { return $parts[0] }
+            }
+            return $null
           }
 
+          $remoteSha = Get-RemoteTagCommit $tag
+
           if ($env:CREATE_TAG -eq 'true') {
+            if ($remoteSha) {
+              if ($remoteSha -ne $env:COMMIT_SHA) {
+                throw "A tag $tag no origin aponta para $remoteSha, divergente do commit de publicação $($env:COMMIT_SHA). Tags existentes nunca são movidas."
+              }
+              Write-Host "Tag $tag já existe no commit esperado ($remoteSha)."
+            } else {
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git tag -a $tag -m "Release $tag" $env:COMMIT_SHA
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao criar tag $tag ($LASTEXITCODE)" }
+              git push origin $tag
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar tag $tag ($LASTEXITCODE)" }
+              $remoteSha = Get-RemoteTagCommit $tag
+              Write-Host "Tag $tag criada no commit $env:COMMIT_SHA."
+            }
+          }
+
+          if ($env:PUBLISH_RELEASE -eq 'true') {
+            if (-not $remoteSha -or $remoteSha -ne $env:COMMIT_SHA) {
+              throw "A tag $tag no origin (commit '$remoteSha') não corresponde ao commit validado ($($env:COMMIT_SHA)); abortando publicação para não divergir."
+            }
+
             gh release view $tag --json tagName 2>$null
             if ($LASTEXITCODE -eq 0) {
               $editArgs = @('release', 'edit', $tag, '--title', "CorviCode $version")
               if ($prerelease) { $editArgs += '--prerelease' } else { $editArgs += '--no-prerelease' }
               gh @editArgs
               if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar o GitHub Release $tag." }
-              # Falha se o asset já existir, evitando sobrescrever artefatos publicados.
-              gh release upload $tag $installer
+              # --clobber torna re-run seguro: substitui apenas o asset da mesma versão/commit.
+              gh release upload $tag $installer --clobber
               if ($LASTEXITCODE -ne 0) { throw "Falha ao anexar instalador ao GitHub Release $tag." }
             } else {
               $createArgs = @('release', 'create', $tag, $installer, '--title', "CorviCode $version", '--target', $env:COMMIT_SHA, '--generate-notes')
